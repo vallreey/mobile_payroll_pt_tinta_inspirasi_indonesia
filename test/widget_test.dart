@@ -15,12 +15,13 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: MainShell()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Adhi Puspito 👋'), findsOneWidget);
+    expect(find.text('Data tidak tersedia 👋'), findsOneWidget);
+    expect(find.textContaining('Gagal memuat data:'), findsOneWidget);
     await tester.tap(find.byKey(const Key('quick-absensi')));
     await tester.pump();
 
     expect(find.byType(AbsensiTab), findsOneWidget);
-    expect(find.text('Check-in Sekarang'), findsOneWidget);
+    expect(find.textContaining('Gagal memuat absensi:'), findsOneWidget);
   });
 
   testWidgets('Quick menu opens request and payroll workflows', (

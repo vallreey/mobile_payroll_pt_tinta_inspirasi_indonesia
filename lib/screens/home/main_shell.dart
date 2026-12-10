@@ -19,17 +19,26 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  int _homeRefreshToken = 0;
 
   static const _items = [
     BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Beranda'),
     BottomNavigationBarItem(
-        icon: Icon(Icons.access_time_rounded), label: 'Absensi'),
+      icon: Icon(Icons.access_time_rounded),
+      label: 'Absensi',
+    ),
     BottomNavigationBarItem(
-        icon: Icon(Icons.description_outlined), label: 'Pengajuan'),
+      icon: Icon(Icons.description_outlined),
+      label: 'Pengajuan',
+    ),
     BottomNavigationBarItem(
-        icon: Icon(Icons.manage_accounts_outlined), label: 'User Manage'),
+      icon: Icon(Icons.manage_accounts_outlined),
+      label: 'User Manage',
+    ),
     BottomNavigationBarItem(
-        icon: Icon(Icons.account_circle_outlined), label: 'Profil'),
+      icon: Icon(Icons.account_circle_outlined),
+      label: 'Profil',
+    ),
   ];
 
   @override
@@ -41,15 +50,14 @@ class _MainShellState extends State<MainShell> {
           index: _index,
           children: [
             BerandaTab(
+              refreshToken: _homeRefreshToken,
               onOpenMenu: _showNavigationMenu,
               onAttendanceTap: () => setState(() => _index = 1),
               onRequestsTap: () => setState(() => _index = 2),
               onApprovalsTap: () => setState(() => _index = 3),
               onPayrollTap: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const PayrollScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const PayrollScreen()),
                 );
               },
               onOtherTap: () {
@@ -74,23 +82,26 @@ class _MainShellState extends State<MainShell> {
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-                color: Colors.black.withAlpha(25),
-                blurRadius: 12,
-                offset: const Offset(0, 4)),
+              color: Colors.black.withAlpha(25),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
           ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: BottomNavigationBar(
             currentIndex: _index,
-            onTap: (i) => setState(() => _index = i),
+            onTap: _selectTabIndex,
             type: BottomNavigationBarType.fixed,
             backgroundColor: Colors.white,
             elevation: 0,
             selectedItemColor: AppColors.link,
             unselectedItemColor: Colors.black87,
-            selectedLabelStyle:
-                GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.w500),
+            selectedLabelStyle: GoogleFonts.poppins(
+              fontSize: 10,
+              fontWeight: FontWeight.w500,
+            ),
             unselectedLabelStyle: GoogleFonts.poppins(fontSize: 10),
             items: _items,
           ),
@@ -138,9 +149,7 @@ class _MainShellState extends State<MainShell> {
               onTap: () {
                 Navigator.pop(sheetContext);
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const PayrollScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const PayrollScreen()),
                 );
               },
             ),
@@ -152,7 +161,14 @@ class _MainShellState extends State<MainShell> {
 
   void _selectTab(BuildContext sheetContext, int index) {
     Navigator.pop(sheetContext);
-    setState(() => _index = index);
+    _selectTabIndex(index);
+  }
+
+  void _selectTabIndex(int index) {
+    setState(() {
+      if (index == 0 && _index != 0) _homeRefreshToken++;
+      _index = index;
+    });
   }
 }
 
@@ -168,9 +184,6 @@ class _MenuDestination extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        leading: Icon(icon),
-        title: Text(label),
-        onTap: onTap,
-      );
+  Widget build(BuildContext context) =>
+      ListTile(leading: Icon(icon), title: Text(label), onTap: onTap);
 }

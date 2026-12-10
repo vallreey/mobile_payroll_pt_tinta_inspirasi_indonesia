@@ -52,8 +52,11 @@ class _ScanScreenState extends State<ScanScreen> {
         (c) => c.lensDirection == CameraLensDirection.front,
         orElse: () => cams.first,
       );
-      controller = CameraController(cam, ResolutionPreset.medium,
-          enableAudio: false);
+      controller = CameraController(
+        cam,
+        ResolutionPreset.medium,
+        enableAudio: false,
+      );
       await controller.initialize().timeout(_cameraStartTimeout);
       if (!mounted) {
         await controller.dispose();
@@ -69,8 +72,8 @@ class _ScanScreenState extends State<ScanScreen> {
       final message = e.code.startsWith('CameraAccessDenied')
           ? 'Izin kamera ditolak. Aktifkan izin kamera di Pengaturan aplikasi.'
           : e.code == 'CameraAccessRestricted'
-              ? 'Akses kamera dibatasi oleh perangkat.'
-              : 'Kamera gagal dibuka (${e.code}).';
+          ? 'Akses kamera dibatasi oleh perangkat.'
+          : 'Kamera gagal dibuka (${e.code}).';
       setState(() {
         _error = message;
         _loading = false;
@@ -79,8 +82,7 @@ class _ScanScreenState extends State<ScanScreen> {
       await controller?.dispose();
       if (!mounted) return;
       setState(() {
-        _error =
-            'Kamera terlalu lama merespons. Periksa izin kamera lalu coba lagi.';
+        _error = 'Kamera terlalu lama merespons. Periksa izin kamera lalu coba lagi.';
         _loading = false;
       });
     } catch (e) {
@@ -102,10 +104,13 @@ class _ScanScreenState extends State<ScanScreen> {
     try {
       final foto = await c.takePicture();
       if (!mounted) return;
-      await Navigator.pushReplacement(
+      final checkedIn = await Navigator.push<bool>(
         context,
         MaterialPageRoute(builder: (_) => DetectScreen(foto: foto)),
       );
+      if (checkedIn == true && mounted) {
+        Navigator.pop(context, true);
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _taking = false);
@@ -142,23 +147,34 @@ class _ScanScreenState extends State<ScanScreen> {
                     icon: const Icon(Icons.close, size: 28),
                   ),
                   Expanded(
-                    child: Text('Check-in',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.poppins(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87)),
+                    child: Text(
+                      'Check-in',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black87,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 48),
                 ],
               ),
               const SizedBox(height: 28),
-              Text('Arahkan wajahmu ke kamera',
-                  style: GoogleFonts.poppins(
-                      fontSize: 15, fontWeight: FontWeight.w500)),
-              Text('Pastikan wajah terlihat jelas',
-                  style: GoogleFonts.poppins(
-                      fontSize: 14, color: AppColors.textGrey)),
+              Text(
+                'Arahkan wajahmu ke kamera',
+                style: GoogleFonts.poppins(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Text(
+                'Pastikan wajah terlihat jelas',
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  color: AppColors.textGrey,
+                ),
+              ),
               const SizedBox(height: 24),
               Expanded(
                 child: ClipRRect(
@@ -184,7 +200,9 @@ class _ScanScreenState extends State<ScanScreen> {
                             height: 68,
                             padding: const EdgeInsets.all(5),
                             decoration: const BoxDecoration(
-                                color: Colors.white, shape: BoxShape.circle),
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
                             child: Container(
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
@@ -193,13 +211,15 @@ class _ScanScreenState extends State<ScanScreen> {
                               padding: const EdgeInsets.all(6),
                               child: Container(
                                 decoration: const BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle),
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
                                 child: _taking
                                     ? const Padding(
                                         padding: EdgeInsets.all(14),
                                         child: CircularProgressIndicator(
-                                            strokeWidth: 2.5),
+                                          strokeWidth: 2.5,
+                                        ),
                                       )
                                     : null,
                               ),
@@ -212,8 +232,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              _Tip(
-                  'Pastikan pencahayaan cukup dan wajah tidak tertutup'),
+              _Tip('Pastikan pencahayaan cukup dan wajah tidak tertutup'),
               const SizedBox(height: 24),
             ],
           ),
@@ -230,9 +249,11 @@ class _ScanScreenState extends State<ScanScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_error!,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(fontSize: 13)),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(fontSize: 13),
+              ),
               const SizedBox(height: 12),
               TextButton.icon(
                 onPressed: _loading ? null : _initCamera,
@@ -277,9 +298,10 @@ class _Tip extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withAlpha(25),
-              blurRadius: 6,
-              offset: const Offset(0, 3)),
+            color: Colors.black.withAlpha(25),
+            blurRadius: 6,
+            offset: const Offset(0, 3),
+          ),
         ],
       ),
       child: Row(
@@ -287,9 +309,13 @@ class _Tip extends StatelessWidget {
           Icon(Icons.info_outline, color: Colors.grey.shade600, size: 22),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(text,
-                style: GoogleFonts.poppins(
-                    fontSize: 11, color: Colors.grey.shade700)),
+            child: Text(
+              text,
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                color: Colors.grey.shade700,
+              ),
+            ),
           ),
         ],
       ),

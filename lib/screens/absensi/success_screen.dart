@@ -16,8 +16,7 @@ class SuccessScreen extends StatelessWidget {
     required this.lokasi,
   });
 
-  void _selesai(BuildContext context) =>
-      Navigator.popUntil(context, (r) => r.isFirst);
+  void _selesai(BuildContext context) => Navigator.pop(context, true);
 
   @override
   Widget build(BuildContext context) {
@@ -37,10 +36,14 @@ class SuccessScreen extends StatelessWidget {
                     icon: const Icon(Icons.close, size: 28),
                   ),
                   Expanded(
-                    child: Text('Check-in',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.poppins(
-                            fontSize: 15, fontWeight: FontWeight.w600)),
+                    child: Text(
+                      'Check-in',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 48),
                 ],
@@ -50,38 +53,57 @@ class SuccessScreen extends StatelessWidget {
                 width: 136,
                 height: 136,
                 decoration: const BoxDecoration(
-                    color: Color(0xFFD3F4DE), shape: BoxShape.circle),
+                  color: Color(0xFFD3F4DE),
+                  shape: BoxShape.circle,
+                ),
                 child: Center(
                   child: Container(
                     width: 60,
                     height: 60,
                     decoration: const BoxDecoration(
-                        color: Color(0xFF22C55E), shape: BoxShape.circle),
-                    child: const Icon(Icons.check_rounded,
-                        color: Colors.white, size: 38),
+                      color: Color(0xFF22C55E),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.check_rounded,
+                      color: Colors.white,
+                      size: 38,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(height: 20),
-              Text('Check-in Berhasil!',
-                  style: GoogleFonts.poppins(
-                      fontSize: 15, fontWeight: FontWeight.w600)),
+              Text(
+                'Check-in Berhasil!',
+                style: GoogleFonts.poppins(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               const SizedBox(height: 4),
-              Text('Kehadiranmu telah tercatat',
-                  style: GoogleFonts.poppins(
-                      fontSize: 14, color: AppColors.textGrey)),
+              Text(
+                'Kehadiranmu telah tercatat',
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  color: AppColors.textGrey,
+                ),
+              ),
               const SizedBox(height: 32),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: [
                     BoxShadow(
-                        color: Colors.black.withAlpha(35),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3)),
+                      color: Colors.black.withAlpha(35),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
                   ],
                 ),
                 child: Column(
@@ -96,17 +118,22 @@ class SuccessScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: GradientButton(
-                    label: 'Selesai', onPressed: () => _selesai(context)),
+                  label: 'Selesai',
+                  onPressed: () => _selesai(context),
+                ),
               ),
               const SizedBox(height: 14),
               GestureDetector(
                 // TODO: arahkan ke halaman riwayat absensi
                 onTap: () => _selesai(context),
-                child: Text('Lihat Riwayat Absensi',
-                    style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.link)),
+                child: Text(
+                  'Lihat Riwayat Absensi',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.link,
+                  ),
+                ),
               ),
             ],
           ),
@@ -123,20 +150,25 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(k,
-                style: GoogleFonts.poppins(
-                    fontSize: 12, color: AppColors.textGrey)),
-            Flexible(
-              child: Text(v,
-                  textAlign: TextAlign.right,
-                  style: GoogleFonts.poppins(
-                      fontSize: 12, fontWeight: FontWeight.w600)),
-            ),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 14),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          k,
+          style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textGrey),
         ),
-      );
+        Flexible(
+          child: Text(
+            v,
+            textAlign: TextAlign.right,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

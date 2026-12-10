@@ -1,4 +1,4 @@
-flutter run --dart-define=SUPABASE_URL=https://URL_PROJECT_ASLI.supabase.co --dart-define=SUPABASE_ANON_KEY=KEY_ANON_ASLI# Panduan setup Supabase
+# Panduan setup Supabase
 
 Ikuti langkah-langkah ini agar login dan fitur payroll terhubung ke project
 Supabase milik Anda. Aplikasi belum terhubung sampai URL dan key dimasukkan saat
@@ -9,11 +9,21 @@ menjalankan Flutter.
 1. Buat project di [supabase.com](https://supabase.com/), lalu catat password
    database dengan aman.
 2. Buka **SQL Editor** pada project tersebut.
-3. Buka file `supabase/schema.sql` di repository, salin seluruh isinya ke query
-   baru, lalu pilih **Run**.
-4. Pastikan query selesai tanpa error. Skema membuat tabel profil, pengajuan,
-   persetujuan, penggajian, kebijakan akses (RLS), fungsi transaksi, serta
-   bucket privat `request-attachments` dengan batas ukuran 10 MB.
+3. Jalankan file secara berurutan pada SQL Editor:
+   - `supabase/schema.sql` untuk autentikasi, pengajuan, persetujuan, dan payroll
+     internal aplikasi.
+   - `supabase/mysql_port.sql` untuk port tabel bisnis Laravel/MySQL, views,
+     kebijakan akses (RLS), fungsi check-in, dan bucket foto absensi privat.
+   - `supabase/seed.sql` untuk mengisi contoh departemen, karyawan, absensi,
+     izin/cuti, payroll, notifikasi, dan tracking lokasi.
+4. Jalankan tiap file sampai selesai tanpa error. `seed.sql` boleh dijalankan
+   ulang; jangan jalankan dump MySQL asli langsung di Supabase.
+
+`mysql_port.sql` tidak menyalin tabel internal Laravel (cache, jobs, sessions,
+migrations) maupun kolom password/token. Data contoh juga mengosongkan nomor
+telepon, alamat, dokumen KTP, dan rekening bank. Port menambah `mode_kerja`
+pada absensi (`kantor`, `wfh`, `luar_kantor`) karena kolom tersebut belum ada di
+dump MySQL.
 
 Jalankan skema ini pada project baru atau setelah memahami dampak perubahan
 skema jika project sudah berisi data.
@@ -49,7 +59,11 @@ aplikasi.
 ## 3. Buat akun admin dan atur penyetuju
 
 1. Jalankan aplikasi dengan URL dan publishable key (langkah 5), lalu daftarkan
-   akun untuk admin/HR serta akun karyawan.
+   akun untuk admin/HR serta akun karyawan. Untuk menghubungkan akun contoh
+   yang sudah di-seed, gunakan email dan NIK yang sama dengan data di
+   `tbl_pengguna`/`tbl_karyawan`, lalu buat password baru di Supabase.
+   Password hash Laravel dari dump tidak dapat digunakan sebagai password
+   Supabase.
 2. Setelah akun admin muncul di Supabase **Authentication → Users**, buka SQL
    Editor dan naikkan role akun tersebut:
 
@@ -61,13 +75,15 @@ aplikasi.
      and u.email = 'admin@perusahaan.co.id';
    ```
 
-   Ganti alamat email contoh dengan email admin yang benar. Role yang tersedia:
-   `employee`, `supervisor`, `hr`, dan `admin`.
+   Ganti alamat email contoh dengan email admin yang benar. Akun seed yang cocok
+   otomatis dipetakan saat registrasi: `super_admin`/`direktur` menjadi `admin`,
+   `hrd` menjadi `hr`, `supervisor` tetap `supervisor`, dan `karyawan` menjadi
+   `employee`. Role yang tersedia: `employee`, `supervisor`, `hr`, dan `admin`.
 3. Untuk mengatur supervisor bagi karyawan, jalankan query berikut setelah
    kedua akun terdaftar:
 
    ```sql
-   update public.profiles employee
+   update public.profiles employee  
    set manager_id = manager.id
    from public.profiles manager
    join auth.users manager_auth on manager_auth.id = manager.id
@@ -82,10 +98,12 @@ Apabila karyawan punya `manager_id`, pengajuannya terlebih dahulu dikirim ke
 supervisor tersebut, lalu ke akun admin/HR. Jika tidak ada manager, pengajuan
 langsung dikirim ke admin/HR. Pastikan ada akun penyetuju selain akun pemohon.
 
-## 4. Masukkan data penggajian
+## 4. Data penggajian
 
-Skema tidak membuat data gaji contoh secara otomatis. Admin dapat menambahkan
-data melalui SQL Editor. Contoh berikut memasukkan satu periode gaji:
+`seed.sql` mengisi data contoh pada tabel port `tbl_penggajian`. Tabel
+`payroll_records` tetap digunakan oleh alur payroll internal Supabase aplikasi;
+skema tidak mengisinya otomatis. Jika fitur tersebut digunakan, admin dapat
+menambahkan data melalui SQL Editor. Contoh:
 
 ```sql
 insert into public.payroll_records (
@@ -134,9 +152,16 @@ pernah memasukkan `service_role` key ke perintah build, source code, atau aplika
 - Jika akun baru belum bisa login, selesaikan konfirmasi email atau periksa
   pengaturan SMTP dan status pengguna di **Authentication → Users**.
 - Jika muncul error tabel/fungsi tidak ditemukan, pastikan seluruh
-  `supabase/schema.sql` berhasil dijalankan pada project yang sama.
+  `supabase/schema.sql` dan `supabase/mysql_port.sql` berhasil dijalankan pada
+  project yang sama.
 - RLS membatasi data pengajuan kepada pemohon dan penyetuju yang ditugaskan;
   data gaji dapat dibaca oleh karyawan terkait serta HR/admin. Lampiran
   disimpan privat dan dibatasi maksimum 10 MB.
-- Absensi kamera dan lokasi menggunakan izin perangkat; data absensi pada
-  dashboard saat ini tidak disimpan dalam skema Supabase ini.
+- Akun Supabase terhubung ke data karyawan port berdasarkan email dan NIK.
+  Akun yang sudah dibuat sebelum menjalankan `mysql_port.sql` dipetakan ulang
+  oleh query backfill di file tersebut jika email dan NIK cocok.
+- Check-in menyimpan foto pada bucket privat dan membuat baris di
+  `tbl_absensi`; waktu dan status (`hadir`/`terlambat`, batas pukul 09.00 WIB)
+  ditentukan oleh database. WFH ditampilkan dari kolom tambahan `mode_kerja`.
+- Absensi contoh pada seed berasal dari Oktober/November 2026. Ringkasan
+  “hari ini” dan “minggu ini” hanya menampilkan data untuk tanggal berjalan.

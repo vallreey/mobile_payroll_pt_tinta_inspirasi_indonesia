@@ -2,14 +2,42 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/app_colors.dart';
+import '../../services/attendance_service.dart';
 
-class BerandaTab extends StatelessWidget {
+String _attendanceTime(Object? value) {
+  if (value == null) return '-';
+  final time = value.toString();
+  return time.length >= 5 ? time.substring(0, 5) : time;
+}
+
+String _workModeLabel(Map<String, dynamic>? attendance) {
+  switch (attendance?['mode_kerja']) {
+    case 'wfh':
+      return 'Work From Home';
+    case 'luar_kantor':
+      return 'Lokasi luar kantor';
+    case 'kantor':
+      return 'Kehadiran di kantor';
+    default:
+      return 'Belum ada absensi hari ini';
+  }
+}
+
+String _attendanceStatusLabel(String? status) => switch (status) {
+  'hadir' => 'Hadir',
+  'terlambat' => 'Terlambat',
+  'alpha' => 'Alpha',
+  _ => 'Belum Check-in',
+};
+
+class BerandaTab extends StatefulWidget {
   final VoidCallback onOpenMenu;
   final VoidCallback onAttendanceTap;
   final VoidCallback onRequestsTap;
   final VoidCallback onPayrollTap;
   final VoidCallback onApprovalsTap;
   final VoidCallback onOtherTap;
+  final int refreshToken;
 
   const BerandaTab({
     super.key,
@@ -19,7 +47,15 @@ class BerandaTab extends StatelessWidget {
     required this.onPayrollTap,
     required this.onApprovalsTap,
     required this.onOtherTap,
+    this.refreshToken = 0,
   });
+
+  @override
+  State<BerandaTab> createState() => _BerandaTabState();
+}
+
+class _BerandaTabState extends State<BerandaTab> {
+  late Future<DashboardSnapshot> _snapshot;
 
   String _salam() {
     final h = DateTime.now().hour;
@@ -30,33 +66,104 @@ class BerandaTab extends StatelessWidget {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _snapshot = AttendanceService.getDashboardSnapshot();
+  }
+
+  @override
+  void didUpdateWidget(covariant BerandaTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshToken != widget.refreshToken) {
+      _snapshot = AttendanceService.getDashboardSnapshot();
+    }
+  }
+
+  void _reload() => setState(() {
+    _snapshot = AttendanceService.getDashboardSnapshot();
+  });
+
+  @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      children: [
-        _Header(
-          salam: _salam(),
-          nama: 'Adhi Puspito',
-          onMenuTap: onOpenMenu,
-          onNotificationTap: onOtherTap,
-        ),
-        const SizedBox(height: 16),
-        _AbsensiCard(onAttendanceTap: onAttendanceTap),
-        const SizedBox(height: 16),
-        _MenuCepat(
-          onAttendanceTap: onAttendanceTap,
-          onRequestsTap: onRequestsTap,
-          onPayrollTap: onPayrollTap,
-          onApprovalsTap: onApprovalsTap,
-          onOtherTap: onOtherTap,
-        ),
-        const SizedBox(height: 20),
-        _RingkasanHariIni(onSeeAllTap: onApprovalsTap),
-        const SizedBox(height: 16),
-        _AktivitasTerbaru(onSeeAllTap: onRequestsTap),
-      ],
+    return FutureBuilder<DashboardSnapshot>(
+      future: _snapshot,
+      builder: (context, result) {
+        final snapshot = result.data;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          children: [
+            _Header(
+              salam: _salam(),
+              nama:
+                  snapshot?.employeeName ??
+                  (result.hasError ? 'Data tidak tersedia' : 'Memuat data...'),
+              onMenuTap: widget.onOpenMenu,
+              onNotificationTap: widget.onOtherTap,
+            ),
+            if (result.hasError)
+              _LoadError(message: result.error.toString(), onRetry: _reload),
+            const SizedBox(height: 16),
+            _AbsensiCard(
+              attendance: snapshot?.todayAttendance.isNotEmpty == true
+                  ? snapshot!.todayAttendance.first
+                  : null,
+              onAttendanceTap: widget.onAttendanceTap,
+            ),
+            const SizedBox(height: 16),
+            _MenuCepat(
+              onAttendanceTap: widget.onAttendanceTap,
+              onRequestsTap: widget.onRequestsTap,
+              onPayrollTap: widget.onPayrollTap,
+              onApprovalsTap: widget.onApprovalsTap,
+              onOtherTap: widget.onOtherTap,
+            ),
+            const SizedBox(height: 20),
+            _RingkasanHariIni(
+              attendance: snapshot?.todayAttendance ?? const [],
+              onSeeAllTap: widget.onApprovalsTap,
+            ),
+            const SizedBox(height: 16),
+            _AktivitasTerbaru(
+              attendance: snapshot?.todayAttendance ?? const [],
+              onSeeAllTap: widget.onRequestsTap,
+            ),
+          ],
+        );
+      },
     );
   }
+}
+
+class _LoadError extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const _LoadError({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 12),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFEEEE),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Gagal memuat data: $message',
+            style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Muat ulang',
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh, color: Colors.red),
+        ),
+      ],
+    ),
+  );
 }
 
 // ---------------------------------------------------------------- Header
@@ -130,12 +237,15 @@ class _Header extends StatelessWidget {
 
 // ---------------------------------------------------------- Kartu absensi
 class _AbsensiCard extends StatelessWidget {
+  final Map<String, dynamic>? attendance;
   final VoidCallback onAttendanceTap;
 
-  const _AbsensiCard({required this.onAttendanceTap});
+  const _AbsensiCard({required this.attendance, required this.onAttendanceTap});
 
   @override
   Widget build(BuildContext context) {
+    final status = attendance?['status'] as String?;
+    final isLate = status == 'terlambat';
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -182,17 +292,25 @@ class _AbsensiCard extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    'On-Time',
+                                    _attendanceStatusLabel(status),
                                     style: GoogleFonts.poppins(
                                       fontSize: 8,
-                                      color: const Color(0xFF2FA84F),
+                                      color: status == null
+                                          ? Colors.black54
+                                          : isLate
+                                          ? const Color(0xFFF2A81D)
+                                          : status == 'alpha'
+                                              ? const Color(0xFFD64545)
+                                              : const Color(0xFF2FA84F),
                                     ),
                                   ),
                                 ),
                               ],
                             ),
                             Text(
-                              '09:02 WIB',
+                              _attendanceTime(attendance?['jam_masuk']) == '-'
+                                  ? '-'
+                                  : '${_attendanceTime(attendance?['jam_masuk'])} WIB',
                               style: GoogleFonts.poppins(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
@@ -200,7 +318,7 @@ class _AbsensiCard extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              'Check-in',
+                              status == 'alpha' ? 'Tidak hadir' : 'Check-in',
                               style: GoogleFonts.poppins(
                                 fontSize: 10,
                                 color: Colors.black54,
@@ -227,7 +345,7 @@ class _AbsensiCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '-',
+                            _attendanceTime(attendance?['jam_keluar']),
                             style: GoogleFonts.poppins(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
@@ -259,7 +377,7 @@ class _AbsensiCard extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  'Kantor Pusat - Purwokerto',
+                  _workModeLabel(attendance),
                   style: GoogleFonts.poppins(fontSize: 10),
                 ),
               ),
@@ -489,12 +607,31 @@ class _MenuCepat extends StatelessWidget {
 
 // ----------------------------------------------------- Ringkasan hari ini
 class _RingkasanHariIni extends StatelessWidget {
+  final List<Map<String, dynamic>> attendance;
   final VoidCallback onSeeAllTap;
 
-  const _RingkasanHariIni({required this.onSeeAllTap});
+  const _RingkasanHariIni({
+    required this.attendance,
+    required this.onSeeAllTap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final approvedOrPending = attendance
+        .where((row) => row['status_persetujuan'] != 'rejected')
+        .toList();
+    final hadir = approvedOrPending
+        .where((row) => row['status'] == 'hadir')
+        .length;
+    final terlambat = approvedOrPending
+        .where((row) => row['status'] == 'terlambat')
+        .length;
+    final alpha = approvedOrPending
+        .where((row) => row['status'] == 'alpha')
+        .length;
+    final wfh = approvedOrPending
+        .where((row) => row['mode_kerja'] == 'wfh')
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -521,10 +658,10 @@ class _RingkasanHariIni extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        const Row(
+        Row(
           children: [
             _StatCard(
-              '128',
+              '$hadir',
               'Kehadiran',
               Icons.person_rounded,
               Color(0xFF2FA84F),
@@ -532,7 +669,7 @@ class _RingkasanHariIni extends StatelessWidget {
             ),
             SizedBox(width: 8),
             _StatCard(
-              '5',
+              '$terlambat',
               'Terlambat',
               Icons.access_time_rounded,
               Color(0xFFF2A81D),
@@ -540,7 +677,7 @@ class _RingkasanHariIni extends StatelessWidget {
             ),
             SizedBox(width: 8),
             _StatCard(
-              '2',
+              '$alpha',
               'Absent',
               Icons.person_off_rounded,
               Color(0xFFD64545),
@@ -548,7 +685,7 @@ class _RingkasanHariIni extends StatelessWidget {
             ),
             SizedBox(width: 8),
             _StatCard(
-              '18',
+              '$wfh',
               'WFH',
               Icons.home_rounded,
               Color(0xFF2F6BFF),
@@ -606,16 +743,7 @@ class _StatCard extends StatelessWidget {
               ),
             ),
             Text(label, style: GoogleFonts.poppins(fontSize: 9)),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Icon(Icons.arrow_drop_up, color: color, size: 16),
-                Text(
-                  '8%',
-                  style: GoogleFonts.poppins(fontSize: 8, color: color),
-                ),
-              ],
-            ),
+            const SizedBox(height: 12),
           ],
         ),
       ),
@@ -625,17 +753,17 @@ class _StatCard extends StatelessWidget {
 
 // ------------------------------------------------------ Aktivitas terbaru
 class _AktivitasTerbaru extends StatelessWidget {
+  final List<Map<String, dynamic>> attendance;
   final VoidCallback onSeeAllTap;
 
-  const _AktivitasTerbaru({required this.onSeeAllTap});
-
-  static const _data = [
-    ('Ageng Saputro', 'Check-in di Kantor Pusat', '09:12'),
-    ('Bayu Eka Mulyono', 'Check-in di Kantor Cabang', '09:14'),
-  ];
+  const _AktivitasTerbaru({
+    required this.attendance,
+    required this.onSeeAllTap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final activities = attendance.take(3).toList();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       decoration: BoxDecoration(
@@ -660,7 +788,15 @@ class _AktivitasTerbaru extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          for (final a in _data)
+          if (activities.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'Belum ada aktivitas absensi hari ini.',
+                style: GoogleFonts.poppins(fontSize: 10, color: Colors.black54),
+              ),
+            ),
+          for (final activity in activities)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Row(
@@ -683,17 +819,24 @@ class _AktivitasTerbaru extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          a.$1,
+                          activity['nama_karyawan'] as String? ??
+                              'Karyawan #${activity['id_karyawan']}',
                           style: GoogleFonts.poppins(
                             fontSize: 10,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        Text(a.$2, style: GoogleFonts.poppins(fontSize: 9)),
+                        Text(
+                          'Check-in ${_workModeLabel(activity)}',
+                          style: GoogleFonts.poppins(fontSize: 9),
+                        ),
                       ],
                     ),
                   ),
-                  Text(a.$3, style: GoogleFonts.poppins(fontSize: 9)),
+                  Text(
+                    _attendanceTime(activity['jam_masuk']),
+                    style: GoogleFonts.poppins(fontSize: 9),
+                  ),
                 ],
               ),
             ),

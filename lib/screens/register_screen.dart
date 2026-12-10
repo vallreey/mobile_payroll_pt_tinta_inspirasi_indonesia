@@ -97,9 +97,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             children: [
               AppTextField(
-                  hint: 'Nama Lengkap',
-                  controller: _nama,
-                  validator: (v) => _wajib(v, 'Nama')),
+                hint: 'Nama Lengkap',
+                controller: _nama,
+                validator: (v) => _wajib(v, 'Nama'),
+              ),
               const SizedBox(height: 16),
               AppTextField(
                 hint: 'NIK',
@@ -107,7 +108,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 keyboardType: TextInputType.number,
                 validator: (v) {
                   if (_wajib(v, 'NIK') != null) return 'NIK wajib diisi';
-                  if (v!.trim().length != 16) return 'NIK harus 16 digit';
+                  final nik = v!.trim();
+                  if (!RegExp(r'^\d{8,20}$').hasMatch(nik)) {
+                    return 'NIK harus 8-20 digit';
+                  }
                   return null;
                 },
               ),
@@ -135,45 +139,58 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
         const SizedBox(height: 24),
         SizedBox(
-            width: double.infinity,
-            child: GradientButton(
-              label: _submitting ? 'Memproses...' : 'Register',
-              onPressed: _submitting ? null : _submit,
-            )),
+          width: double.infinity,
+          child: GradientButton(
+            label: _submitting ? 'Memproses...' : 'Register',
+            onPressed: _submitting ? null : _submit,
+          ),
+        ),
         const SizedBox(height: 14),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('Sudah Memiliki akun? ',
-                style: GoogleFonts.poppins(fontSize: 12)),
+            Text(
+              'Sudah Memiliki akun? ',
+              style: GoogleFonts.poppins(fontSize: 12),
+            ),
             GestureDetector(
               onTap: () => Navigator.pop(context),
-              child: Text('Login',
-                  style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      color: AppColors.indigo,
-                      fontWeight: FontWeight.w500)),
+              child: Text(
+                'Login',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  color: AppColors.indigo,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        Row(children: [
-          Expanded(child: Divider(color: Colors.grey.shade400)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text('atau',
+        Row(
+          children: [
+            Expanded(child: Divider(color: Colors.grey.shade400)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                'atau',
                 style: GoogleFonts.poppins(
-                    fontSize: 14, color: Colors.grey.shade600)),
-          ),
-          Expanded(child: Divider(color: Colors.grey.shade400)),
-        ]),
+                  fontSize: 14,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ),
+            Expanded(child: Divider(color: Colors.grey.shade400)),
+          ],
+        ),
         const SizedBox(height: 14),
         SizedBox(
-            width: double.infinity,
-            child: GoogleButton(
-              label: 'Register dengan Google',
-              onPressed: _submitting ? null : _registerWithGoogle,
-            )),
+          width: double.infinity,
+          child: GoogleButton(
+            label: 'Register dengan Google',
+            onPressed: _submitting ? null : _registerWithGoogle,
+          ),
+        ),
       ],
     );
   }

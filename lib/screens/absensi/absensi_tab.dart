@@ -4,9 +4,41 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/format.dart';
+import '../../services/attendance_service.dart';
 import 'scan_screen.dart';
 
-/// Tab Absensi. Data di sini MASIH DUMMY; nanti dari API Laravel.
+String _time(Object? value) {
+  if (value == null) return '-';
+  final time = value.toString();
+  return time.length >= 5 ? time.substring(0, 5) : time;
+}
+
+String _dateKey(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
+
+String _workMode(Object? value) {
+  switch (value) {
+    case 'wfh':
+      return 'Work From Home';
+    case 'luar_kantor':
+      return 'Lokasi luar kantor';
+    case 'kantor':
+      return 'Kehadiran di kantor';
+    default:
+      return 'Mode kerja tidak tersedia';
+  }
+}
+
+String _attendanceStatus(String? value) => switch (value) {
+  'hadir' => 'Hadir',
+  'terlambat' => 'Terlambat',
+  'alpha' => 'Alpha',
+  _ => 'Status tidak tersedia',
+};
+
+/// Riwayat dan status absensi karyawan yang sedang login.
 class AbsensiTab extends StatefulWidget {
   const AbsensiTab({super.key});
 
@@ -17,13 +49,27 @@ class AbsensiTab extends StatefulWidget {
 class _AbsensiTabState extends State<AbsensiTab> {
   Timer? _timer;
   DateTime _now = nowWib();
+  late Future<AttendanceOverview> _overview;
 
   @override
   void initState() {
     super.initState();
+    _overview = AttendanceService.getAttendanceOverview();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = nowWib());
     });
+  }
+
+  void _reload() {
+    setState(() => _overview = AttendanceService.getAttendanceOverview());
+  }
+
+  Future<void> _openCheckIn() async {
+    final checkedIn = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const ScanScreen()),
+    );
+    if (checkedIn == true && mounted) _reload();
   }
 
   @override
@@ -46,39 +92,70 @@ class _AbsensiTabState extends State<AbsensiTab> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      children: [
-        _header(),
-        const SizedBox(height: 16),
-        _banner(),
-        const SizedBox(height: 16),
-        _statusKehadiran(context),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < 600) {
-              return Column(
-                children: [
-                  _riwayatMingguan(),
-                  const SizedBox(height: 12),
-                  _saldo(),
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 11, child: _riwayatMingguan()),
-                const SizedBox(width: 12),
-                Expanded(flex: 8, child: _saldo()),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-        _aktivitas(),
-      ],
+    return FutureBuilder<AttendanceOverview>(
+      future: _overview,
+      builder: (context, result) {
+        final overview = result.data;
+        if (result.hasError) {
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              _header(),
+              const SizedBox(height: 16),
+              Text(
+                'Gagal memuat absensi: ${result.error}',
+                style: GoogleFonts.poppins(color: Colors.red, fontSize: 12),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _reload,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Coba lagi'),
+                ),
+              ),
+            ],
+          );
+        }
+        if (overview == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          children: [
+            _header(),
+            const SizedBox(height: 16),
+            _banner(overview),
+            const SizedBox(height: 16),
+            _statusKehadiran(context, overview),
+            const SizedBox(height: 16),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 600) {
+                  return Column(
+                    children: [
+                      _riwayatMingguan(overview),
+                      const SizedBox(height: 12),
+                      _saldo(overview),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 11, child: _riwayatMingguan(overview)),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 8, child: _saldo(overview)),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            _aktivitas(overview),
+          ],
+        );
+      },
     );
   }
 
@@ -115,7 +192,7 @@ class _AbsensiTabState extends State<AbsensiTab> {
     ],
   );
 
-  Widget _banner() => Container(
+  Widget _banner(AttendanceOverview overview) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       color: const Color(0xFFE6E9FB),
@@ -157,10 +234,20 @@ class _AbsensiTabState extends State<AbsensiTab> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      'On-Time',
+                      overview.today == null
+                          ? 'Belum Check-in'
+                          : _attendanceStatus(
+                              overview.today!['status'] as String?,
+                            ),
                       style: GoogleFonts.poppins(
                         fontSize: 9,
-                        color: const Color(0xFF2FA84F),
+                        color: overview.today == null
+                            ? Colors.black54
+                            : overview.today!['status'] == 'terlambat'
+                            ? const Color(0xFFF2A81D)
+                            : overview.today!['status'] == 'alpha'
+                            ? const Color(0xFFD64545)
+                            : const Color(0xFF2FA84F),
                       ),
                     ),
                   ),
@@ -170,14 +257,15 @@ class _AbsensiTabState extends State<AbsensiTab> {
               Row(
                 children: [
                   const Icon(
-                    Icons.location_on,
+                    Icons.badge_outlined,
                     size: 16,
                     color: Color(0xFF1B5FD1),
                   ),
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      'Kantor Pusat - Purwokerto',
+                      (overview.employee['jabatan'] as String?) ??
+                          'Jabatan belum diatur',
                       style: GoogleFonts.poppins(fontSize: 10),
                     ),
                   ),
@@ -195,111 +283,148 @@ class _AbsensiTabState extends State<AbsensiTab> {
     ),
   );
 
-  Widget _statusKehadiran(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: _card,
-    child: Column(
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Text(
-              'Status Kehadiran',
-              style: GoogleFonts.poppins(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE9F0E6),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                'Kehadiran Tercatat',
+  Widget _statusKehadiran(BuildContext context, AttendanceOverview overview) {
+    final today = overview.today;
+    final approvalStatus = today?['status_persetujuan'] as String?;
+    final statusLabel = today == null
+        ? 'Belum ada absensi hari ini'
+        : approvalStatus == 'pending'
+        ? 'Menunggu persetujuan'
+        : approvalStatus == 'rejected'
+        ? 'Absensi ditolak'
+        : 'Kehadiran tercatat';
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _card,
+      child: Column(
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Text(
+                'Status Kehadiran',
                 style: GoogleFonts.poppins(
-                  fontSize: 10,
-                  color: const Color(0xFF3F6B3A),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE9F0E6),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  statusLabel,
+                  style: GoogleFonts.poppins(
+                    fontSize: 10,
+                    color: const Color(0xFF3F6B3A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _Slot(
+                'Check-in',
+                _time(today?['jam_masuk']),
+                Icons.access_time_rounded,
+                today != null,
+              ),
+              _Slot(
+                'Check-out',
+                _time(today?['jam_keluar']),
+                Icons.access_time_rounded,
+                today?['jam_keluar'] != null,
+              ),
+              _Slot('Istirahat', '-', Icons.access_time_rounded, false),
+              _Slot('Lembur', '-', Icons.access_time_rounded, false),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Material(
+            color: const Color(0xFFF3F5F9),
+            borderRadius: BorderRadius.circular(10),
+            elevation: 1.5,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: today == null ? _openCheckIn : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.photo_camera_outlined,
+                      size: 30,
+                      color: Color(0xFF1B5FD1),
+                    ),
+                    const SizedBox(width: 18),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          today == null
+                              ? 'Check-in Sekarang'
+                              : 'Check-in sudah tercatat',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          'Gunakan kamera untuk absensi',
+                          style: GoogleFonts.poppins(
+                            fontSize: 10,
+                            color: Colors.black54,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: const [
-            _Slot('Check-in', '09:02', Icons.access_time_rounded, true),
-            _Slot('Check-out', '-', Icons.access_time_rounded, false),
-            _Slot('Istirahat', '-', Icons.access_time_rounded, false),
-            _Slot('Lembur', '-', Icons.access_time_rounded, false),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Material(
-          color: const Color(0xFFF3F5F9),
-          borderRadius: BorderRadius.circular(10),
-          elevation: 1.5,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ScanScreen()),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.photo_camera_outlined,
-                    size: 30,
-                    color: Color(0xFF1B5FD1),
-                  ),
-                  const SizedBox(width: 18),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Check-in Sekarang',
-                        style: GoogleFonts.poppins(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      Text(
-                        'Gunakan kamera untuk absensi',
-                        style: GoogleFonts.poppins(
-                          fontSize: 10,
-                          color: Colors.black54,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
-  Widget _riwayatMingguan() {
-    // (hari, tinggi hijau, tinggi abu-abu di atasnya) — dummy
-    const data = [
-      ('Sen', 80.0, 8.0),
-      ('Sel', 80.0, 0.0),
-      ('Rab', 56.0, 0.0),
-      ('Kam', 80.0, 14.0),
-      ('Jum', 80.0, 0.0),
-      ('Sab', 0.0, 0.0),
-      ('Min', 0.0, 0.0),
-    ];
+  Widget _riwayatMingguan(AttendanceOverview overview) {
+    const labels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    final firstDay = _now.subtract(Duration(days: _now.weekday - 1));
+    final validWeekly = overview.weekly
+        .where((row) => row['status_persetujuan'] != 'rejected')
+        .toList();
+    final data = List.generate(7, (index) {
+      final date = firstDay.add(Duration(days: index));
+      final key = _dateKey(date);
+      final rows = validWeekly.where((row) => row['tanggal'] == key);
+      return (
+        labels[index],
+        rows.where((row) => row['status'] == 'hadir').length,
+        rows.where((row) => row['status'] == 'terlambat').length,
+      );
+    });
+    final maxDaily = data.fold<int>(
+      1,
+      (max, day) => (day.$2 + day.$3) > max ? day.$2 + day.$3 : max,
+    );
+    final hadir = validWeekly.where((row) => row['status'] == 'hadir').length;
+    final terlambat = validWeekly
+        .where((row) => row['status'] == 'terlambat')
+        .length;
+    final alpha = validWeekly.where((row) => row['status'] == 'alpha').length;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: _card,
@@ -328,10 +453,10 @@ class _AbsensiTabState extends State<AbsensiTab> {
           const SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              _Count('5', 'Hadir', Color(0xFF22C55E)),
-              _Count('0', 'Terlambat', Color(0xFFF2A81D)),
-              _Count('0', 'Absent', Color(0xFFD64545)),
+            children: [
+              _Count('$hadir', 'Hadir', Color(0xFF22C55E)),
+              _Count('$terlambat', 'Terlambat', Color(0xFFF2A81D)),
+              _Count('$alpha', 'Absent', Color(0xFFD64545)),
             ],
           ),
           const SizedBox(height: 14),
@@ -348,7 +473,7 @@ class _AbsensiTabState extends State<AbsensiTab> {
                       if (d.$3 > 0)
                         Container(
                           width: 9,
-                          height: d.$3,
+                          height: 80 * d.$3 / maxDaily,
                           decoration: const BoxDecoration(
                             color: Color(0xFFB0B0B0),
                             borderRadius: BorderRadius.vertical(
@@ -359,7 +484,7 @@ class _AbsensiTabState extends State<AbsensiTab> {
                       if (d.$2 > 0)
                         Container(
                           width: 9,
-                          height: d.$2,
+                          height: 80 * d.$2 / maxDaily,
                           decoration: BoxDecoration(
                             color: const Color(0xFF22C55E),
                             borderRadius: BorderRadius.vertical(
@@ -389,36 +514,36 @@ class _AbsensiTabState extends State<AbsensiTab> {
     );
   }
 
-  Widget _saldo() => Container(
+  Widget _saldo(AttendanceOverview overview) => Container(
     padding: const EdgeInsets.all(14),
     decoration: _card,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Saldo Kehadiran',
+          'Ringkasan Izin & Cuti',
           style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w500),
         ),
         const SizedBox(height: 14),
-        const _Saldo(
+        _Saldo(
           'Cuti',
-          '12',
+          '${overview.employee['sisa_cuti'] ?? 0}',
           Icons.event_available_rounded,
           Color(0xFF2F6BFF),
           Color(0xFFE3EEFF),
         ),
         const SizedBox(height: 14),
-        const _Saldo(
-          'Izin',
-          '3',
+        _Saldo(
+          'Izin disetujui',
+          '${overview.approvedLeaveDays['izin'] ?? 0}',
           Icons.assignment_rounded,
           Color(0xFFF2A81D),
           Color(0xFFFFF1D6),
         ),
         const SizedBox(height: 14),
-        const _Saldo(
-          'Sakit',
-          '5',
+        _Saldo(
+          'Sakit disetujui',
+          '${overview.approvedLeaveDays['sakit'] ?? 0}',
           Icons.favorite_rounded,
           Color(0xFFD64545),
           Color(0xFFFBE3E3),
@@ -455,7 +580,7 @@ class _AbsensiTabState extends State<AbsensiTab> {
     ),
   );
 
-  Widget _aktivitas() => Container(
+  Widget _aktivitas(AttendanceOverview overview) => Container(
     padding: const EdgeInsets.all(16),
     decoration: _card,
     child: Column(
@@ -481,39 +606,56 @@ class _AbsensiTabState extends State<AbsensiTab> {
           ],
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(
-                color: Color(0xFFD3F4DE),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.check_circle, color: Color(0xFF22C55E)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Check-In',
-                    style: GoogleFonts.poppins(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w500,
-                    ),
+        if (overview.recent.isEmpty)
+          Text(
+            'Belum ada riwayat absensi.',
+            style: GoogleFonts.poppins(fontSize: 10, color: Colors.black54),
+          ),
+        for (final attendance in overview.recent)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFD3F4DE),
+                    shape: BoxShape.circle,
                   ),
-                  Text(
-                    'Kantor Pusat - Purwokerto',
-                    style: GoogleFonts.poppins(fontSize: 9),
+                  child: const Icon(
+                    Icons.check_circle,
+                    color: Color(0xFF22C55E),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        attendance['status'] == 'terlambat'
+                            ? 'Check-in terlambat'
+                            : 'Check-in ${attendance['status']}',
+                        style: GoogleFonts.poppins(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        _workMode(attendance['mode_kerja']),
+                        style: GoogleFonts.poppins(fontSize: 9),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  '${attendance['tanggal']} ${_time(attendance['jam_masuk'])}',
+                  style: GoogleFonts.poppins(fontSize: 9),
+                ),
+              ],
             ),
-            Text('09:12', style: GoogleFonts.poppins(fontSize: 9)),
-          ],
-        ),
+          ),
       ],
     ),
   );
