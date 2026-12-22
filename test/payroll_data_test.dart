@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/payroll_data.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/payroll_rules.dart';
 
@@ -8,6 +9,26 @@ void main() {
 
     expect(period.start, DateTime(2026, 5, 21));
     expect(period.end, DateTime(2026, 6, 20));
+  });
+
+  test('wrapped PostgREST missing-table errors enable payroll preview', () {
+    final error = PostgrestException(
+      message:
+          '{"code":"PGRST205","message":"Could not find the table '
+          '\'public.tbl_aturan_penggajian\' in the schema cache"}',
+      code: '404',
+    );
+
+    expect(PayrollData.isMissingRulesSchemaError(error), isTrue);
+    expect(
+      PayrollData.isMissingRulesSchemaError(
+        PostgrestException(
+          message: 'permission denied for table tbl_aturan_penggajian',
+          code: '403',
+        ),
+      ),
+      isFalse,
+    );
   });
 
   test('combined thresholds use lower earnings and higher deductions', () {

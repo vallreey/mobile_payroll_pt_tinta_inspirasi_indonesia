@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'announcement_page.dart';
 import 'dashboard_data.dart';
 import 'profile_page.dart';
 import 'employee_documents_page.dart';
@@ -24,6 +25,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   late Future<DashboardData> _dashboard;
   int _selectedTab = 0;
   bool _showTracking = false;
+  bool _showAnnouncements = false;
 
   @override
   void initState() {
@@ -49,6 +51,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   void _openLocationTracking() {
     setState(() => _showTracking = true);
+  }
+
+  void _openAnnouncements() {
+    setState(() {
+      _showTracking = false;
+      _showAnnouncements = true;
+    });
   }
 
   Future<void> _signOut() async {
@@ -142,6 +151,11 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                 isSuperAdmin: data.isSuperAdmin,
                 onBack: () => setState(() => _showTracking = false),
               )
+            : _showAnnouncements
+            ? AnnouncementPage(
+                isSuperAdmin: data.isSuperAdmin,
+                onBack: () => setState(() => _showAnnouncements = false),
+              )
             : data.isSuperAdmin && _selectedTab == 2
             ? PayrollManagementPage(
                 onBack: () => setState(() => _selectedTab = 0),
@@ -154,6 +168,11 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
               )
             : !data.isSuperAdmin && _selectedTab == 4
             ? const EmployeeDocumentsPage()
+            : !data.isSuperAdmin && _selectedTab == 3
+            ? AnnouncementPage(
+                isSuperAdmin: false,
+                onBack: () => setState(() => _selectedTab = 0),
+              )
             : Column(
                 children: [
                   _buildHeader(data, greeting),
@@ -388,11 +407,14 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         Color(0xFFFFF7ED),
         Color(0xFFEA580C),
       ),
-      const _MenuItem(
-        'Pengajuan',
-        Icons.description_outlined,
-        Color(0xFFECFEFF),
-        Color(0xFF0891B2),
+      _MenuItem(
+        data.isSuperAdmin ? 'Pengumuman' : 'Pengajuan',
+        data.isSuperAdmin
+            ? Icons.campaign_outlined
+            : Icons.description_outlined,
+        data.isSuperAdmin ? const Color(0xFFFFF7ED) : const Color(0xFFECFEFF),
+        data.isSuperAdmin ? const Color(0xFFEA580C) : const Color(0xFF0891B2),
+        onTap: data.isSuperAdmin ? _openAnnouncements : null,
       ),
       if (data.isSuperAdmin)
         _MenuItem(
@@ -587,6 +609,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                   onTap: () {
                     setState(() {
                       _showTracking = false;
+                      _showAnnouncements = false;
                       _selectedTab = index;
                     });
                   },
@@ -599,7 +622,9 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                         Icon(
                           tabs[index].icon,
                           size: 21,
-                          color: _selectedTab == index ? _blue : _muted,
+                          color: !_showAnnouncements && _selectedTab == index
+                              ? _blue
+                              : _muted,
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -608,7 +633,9 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 9,
-                            color: _selectedTab == index ? _blue : _muted,
+                            color: !_showAnnouncements && _selectedTab == index
+                                ? _blue
+                                : _muted,
                           ),
                         ),
                       ],
