@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'employee_detail_page.dart';
+import 'employee_add_page.dart';
 import 'employee_management_actions.dart';
 
 class EmployeeManagementPage extends StatefulWidget {
@@ -26,6 +27,7 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
   String? _employmentFilter;
   DateTime? _joinDateFilter;
   int _page = 0;
+  bool _showAddForm = false;
 
   @override
   void initState() {
@@ -176,7 +178,18 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
             child: CircularProgressIndicator(color: _blue),
           );
         }
-        return _buildPage(snapshot.data!);
+        final data = snapshot.data!;
+        if (_showAddForm) {
+          return EmployeeAddPage(
+            departments: data.departments,
+            supervisors: data.employees
+                .where((employee) => employee.isActive)
+                .map((employee) => employee.name)
+                .toList(growable: false),
+            onBack: () => setState(() => _showAddForm = false),
+          );
+        }
+        return _buildPage(data);
       },
     );
   }
@@ -395,11 +408,8 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
               ),
               PopupMenuButton<String>(
                 tooltip: 'Tambah karyawan',
-                onSelected: (value) {
-                  if (value == 'add') {
-                    _showMessage('Form tambah karyawan akan ditambahkan.');
-                  }
-                },
+                onSelected: (value) =>
+                    setState(() => _showAddForm = value == 'add'),
                 itemBuilder: (context) => const [
                   PopupMenuItem(
                     value: 'add',
