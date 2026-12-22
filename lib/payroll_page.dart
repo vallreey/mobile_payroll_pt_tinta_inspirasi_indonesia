@@ -337,15 +337,27 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
         ),
     ];
 
-    return SizedBox(
-      height: 145,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: cards.length,
-        separatorBuilder: (context, index) => const SizedBox(width: 12),
-        itemBuilder: (context, index) =>
-            _PayrollSummaryCard(summary: cards[index]),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = constraints.maxWidth * 0.45 < 184
+            ? 184.0
+            : constraints.maxWidth * 0.45;
+        return SizedBox(
+          height: 145,
+          child: ListView.separated(
+            key: const PageStorageKey<String>('payroll-summary-cards'),
+            primary: false,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            scrollDirection: Axis.horizontal,
+            itemCount: cards.length,
+            separatorBuilder: (context, index) => const SizedBox(width: 12),
+            itemBuilder: (context, index) =>
+                _PayrollSummaryCard(summary: cards[index], width: cardWidth),
+          ),
+        );
+      },
     );
   }
 
@@ -725,14 +737,15 @@ class _PayrollSummary {
 }
 
 class _PayrollSummaryCard extends StatelessWidget {
-  const _PayrollSummaryCard({required this.summary});
+  const _PayrollSummaryCard({required this.summary, required this.width});
 
   final _PayrollSummary summary;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 184,
+      width: width,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
