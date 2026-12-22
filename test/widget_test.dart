@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
+import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/announcement_data.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/login_page.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/main.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/dashboard_data.dart';
@@ -90,21 +91,53 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: NotificationsPage(
-          notifications: notifications,
-          isSuperAdmin: true,
+        home: Scaffold(
+          body: NotificationsPage(
+            notifications: notifications,
+            isSuperAdmin: true,
+            announcementData: Future.value(
+              AnnouncementData(
+                isSuperAdmin: true,
+                items: [
+                  AnnouncementRecord(
+                    id: 'announcement-1',
+                    title: 'Pemberitahuan Libur',
+                    body: 'Kantor libur pada tanggal merah.',
+                    isPublished: true,
+                    createdAt: DateTime(2026, 12, 23),
+                    updatedAt: DateTime(2026, 12, 23),
+                    publishedAt: DateTime(2026, 12, 23),
+                  ),
+                  AnnouncementRecord(
+                    id: 'announcement-draft',
+                    title: 'Pengumuman Draft',
+                    body: 'Jadwal belum dikonfirmasi.',
+                    isPublished: false,
+                    createdAt: DateTime(2026, 12, 24),
+                    updatedAt: DateTime(2026, 12, 24),
+                    publishedAt: null,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Karyawan 5 check-in pukul 08:00.'), findsOneWidget);
-    expect(find.text('Karyawan 6 check-in pukul 08:00.'), findsNothing);
+    expect(find.text('Pemberitahuan Libur'), findsOneWidget);
+    expect(find.text('Pengumuman Draft'), findsNothing);
+    expect(find.text('Karyawan 4 check-in pukul 08:00.'), findsOneWidget);
+    expect(find.text('Karyawan 5 check-in pukul 08:00.'), findsNothing);
 
     await tester.tap(find.text('Tampilkan lebih banyak'));
     await tester.pumpAndSettle();
 
     expect(find.text('Karyawan 6 check-in pukul 08:00.'), findsOneWidget);
+    await tester.tap(find.text('Pemberitahuan Libur'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kantor libur pada tanggal merah.'), findsNWidgets(2));
   });
 
   testWidgets('Profile page renders account, employee info, and saves edits', (
