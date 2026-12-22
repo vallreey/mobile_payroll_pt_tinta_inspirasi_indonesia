@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'employee_document_service.dart';
 import 'employee_management_actions.dart';
 
 class EmployeeDetailPage extends StatefulWidget {
@@ -15,6 +16,7 @@ class EmployeeDetailPage extends StatefulWidget {
 class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
   late Future<EmployeeDetailData> _employee;
   bool _isDeactivating = false;
+  final Set<String> _uploadingDocumentTypes = {};
 
   @override
   void initState() {
@@ -65,6 +67,31 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
       _showMessage('Gagal menonaktifkan karyawan: $error');
     } finally {
       if (mounted) setState(() => _isDeactivating = false);
+    }
+  }
+
+  Future<void> _uploadDocument(
+    EmployeeDetailData employee,
+    EmployeeDocumentType type,
+  ) async {
+    if (_uploadingDocumentTypes.contains(type.key)) return;
+    setState(() => _uploadingDocumentTypes.add(type.key));
+    try {
+      final file = await EmployeeDocumentService.pickDocument();
+      if (file == null || !mounted) return;
+      await EmployeeDocumentService.upload(
+        employeeId: employee.id,
+        documentType: type,
+        file: file,
+      );
+      if (!mounted) return;
+      _showMessage('${type.label} berhasil diunggah.');
+      setState(() => _employee = EmployeeDetailData.load(widget.employeeId));
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Gagal mengunggah ${type.label}: $error');
+    } finally {
+      if (mounted) setState(() => _uploadingDocumentTypes.remove(type.key));
     }
   }
 
@@ -130,7 +157,7 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
                     employee.annualLeaveQuota == null
                         ? 'Mengikuti pengaturan sistem'
                         : '${employee.annualLeaveQuota} hari'
-                        '${employee.leaveQuotaYear == null ? '' : ' (${employee.leaveQuotaYear})'}',
+                              '${employee.leaveQuotaYear == null ? '' : ' (${employee.leaveQuotaYear})'}',
                   ),
                   _DetailRow(
                     'Sisa Cuti',
@@ -155,18 +182,7 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
                 ],
               ),
               const SizedBox(height: 14),
-              _buildSection(
-                title: 'Dokumen',
-                icon: Icons.description_outlined,
-                rows: [
-                  _DetailRow(
-                    'Dokumen KTP',
-                    employee.identityDocumentAvailable
-                        ? 'Tersedia'
-                        : 'Belum tersedia',
-                  ),
-                ],
-              ),
+              _buildDocumentsSection(employee),
             ],
           );
         },
@@ -281,16 +297,14 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
                 label: const Text('Kembali'),
               ),
               OutlinedButton.icon(
-                onPressed: () => _showMessage(
-                  'Fitur lihat lokasi belum tersedia.',
-                ),
+                onPressed: () =>
+                    _showMessage('Fitur lihat lokasi belum tersedia.'),
                 icon: const Icon(Icons.location_on_outlined, size: 17),
                 label: const Text('Lihat Lokasi'),
               ),
               OutlinedButton.icon(
-                onPressed: () => _showMessage(
-                  'Form edit karyawan akan ditambahkan.',
-                ),
+                onPressed: () =>
+                    _showMessage('Form edit karyawan akan ditambahkan.'),
                 icon: const Icon(Icons.edit_outlined, size: 17),
                 label: const Text('Edit'),
               ),
@@ -346,8 +360,95 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
             ],
           ),
           const SizedBox(height: 8),
-          for (final row in rows)
-            _buildDetailRow(row.label, row.value),
+          for (final row in rows) _buildDetailRow(row.label, row.value),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDocumentsSection(EmployeeDetailData employee) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.description_outlined,
+                size: 19,
+                color: Color(0xFF2563EB),
+              ),
+              SizedBox(width: 9),
+              Text(
+                'Dokumen',
+                style: TextStyle(
+                  color: Color(0xFF172554),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final type in EmployeeDocumentType.all)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          type.label,
+                          style: const TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          employee.documents[type.key] ?? 'Belum diunggah',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: _uploadingDocumentTypes.contains(type.key)
+                        ? null
+                        : () => _uploadDocument(employee, type),
+                    child: _uploadingDocumentTypes.contains(type.key)
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Unggah'),
+                  ),
+                ],
+              ),
+            ),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text(
+              'JPG, PNG, atau PDF; maksimal 4 MB.',
+              style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+            ),
+          ),
         ],
       ),
     );
@@ -363,10 +464,7 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
             flex: 5,
             child: Text(
               label,
-              style: const TextStyle(
-                color: Color(0xFF64748B),
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
             ),
           ),
           const SizedBox(width: 12),
@@ -394,11 +492,7 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.error_outline,
-              size: 38,
-              color: Color(0xFFDC2626),
-            ),
+            const Icon(Icons.error_outline, size: 38, color: Color(0xFFDC2626)),
             const SizedBox(height: 12),
             const Text(
               'Detail karyawan tidak dapat dimuat.',
@@ -449,7 +543,7 @@ class EmployeeDetailData {
     required this.bankName,
     required this.bankAccountNumber,
     required this.bankAccountHolder,
-    required this.identityDocumentPath,
+    required this.documents,
   });
 
   final int id;
@@ -475,12 +569,9 @@ class EmployeeDetailData {
   final String bankName;
   final String bankAccountNumber;
   final String bankAccountHolder;
-  final String? identityDocumentPath;
+  final Map<String, String> documents;
 
-  bool get isActive =>
-      employeeStatus == 'aktif' && accountStatus == 'aktif';
-  bool get identityDocumentAvailable =>
-      identityDocumentPath != null && identityDocumentPath!.trim().isNotEmpty;
+  bool get isActive => employeeStatus == 'aktif' && accountStatus == 'aktif';
   String get statusLabel => isActive ? 'Aktif' : 'Nonaktif';
   String get genderLabel => switch (gender) {
     'L' => 'Laki-laki',
@@ -562,6 +653,25 @@ class EmployeeDetailData {
               .select('nama_lengkap')
               .eq('id_karyawan', supervisorId)
               .maybeSingle();
+    final documentRows = await client
+        .from('tbl_dokumen_karyawan')
+        .select('type_key,path_file')
+        .eq('id_karyawan', employeeId)
+        .order('created_at', ascending: false);
+    final documents = <String, String>{};
+    for (final document in documentRows) {
+      final typeKey = document['type_key']?.toString();
+      final path = document['path_file']?.toString();
+      if (typeKey != null && path != null && path.isNotEmpty) {
+        documents.putIfAbsent(typeKey, () => path.split('/').last);
+      }
+    }
+    final legacyKtpPath = row['dokumen_ktp']?.toString();
+    if ((documents['ktp'] == null || documents['ktp']!.isEmpty) &&
+        legacyKtpPath != null &&
+        legacyKtpPath.isNotEmpty) {
+      documents['ktp'] = legacyKtpPath.split('/').last;
+    }
 
     return EmployeeDetailData(
       id: _intValue(row['id_karyawan']) ?? employeeId,
@@ -587,7 +697,7 @@ class EmployeeDetailData {
       bankName: _displayValue(row['nama_bank']),
       bankAccountNumber: _displayValue(row['no_rekening']),
       bankAccountHolder: _displayValue(row['nama_pemilik_rekening']),
-      identityDocumentPath: row['dokumen_ktp']?.toString(),
+      documents: documents,
     );
   }
 

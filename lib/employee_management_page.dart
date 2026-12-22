@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'employee_detail_page.dart';
 import 'employee_add_page.dart';
+import 'employee_detail_page.dart';
 import 'employee_management_actions.dart';
 
 class EmployeeManagementPage extends StatefulWidget {
@@ -174,19 +174,24 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
           return _buildError(snapshot.error!);
         }
         if (!snapshot.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(color: _blue),
-          );
+          return const Center(child: CircularProgressIndicator(color: _blue));
         }
         final data = snapshot.data!;
         if (_showAddForm) {
           return EmployeeAddPage(
-            departments: data.departments,
+            departments: data.departmentOptions,
             supervisors: data.employees
                 .where((employee) => employee.isActive)
-                .map((employee) => employee.name)
+                .map(
+                  (employee) =>
+                      EmployeeAddOption(id: employee.id, name: employee.name),
+                )
                 .toList(growable: false),
             onBack: () => setState(() => _showAddForm = false),
+            onSaved: () {
+              setState(() => _showAddForm = false);
+              _reload();
+            },
           );
         }
         return _buildPage(data);
@@ -699,10 +704,12 @@ class EmployeeManagementData {
   const EmployeeManagementData({
     required this.employees,
     required this.departments,
+    required this.departmentOptions,
   });
 
   final List<EmployeeRecord> employees;
   final List<String> departments;
+  final List<EmployeeAddOption> departmentOptions;
 
   int get permanentCount => employees
       .where((employee) => employee.employmentStatus == 'tetap')
@@ -765,10 +772,14 @@ class EmployeeManagementData {
     }
 
     final departmentById = <int, String>{};
+    final departmentOptions = <EmployeeAddOption>[];
     for (final row in departmentRows) {
       final id = _intValue(row['id_departemen']);
       final name = row['nama_departemen']?.toString();
-      if (id != null && name != null) departmentById[id] = name;
+      if (id != null && name != null) {
+        departmentById[id] = name;
+        departmentOptions.add(EmployeeAddOption(id: id, name: name));
+      }
     }
 
     final employees = employeeRows
@@ -786,6 +797,7 @@ class EmployeeManagementData {
     return EmployeeManagementData(
       employees: employees,
       departments: departmentById.values.toList(growable: false),
+      departmentOptions: departmentOptions,
     );
   }
 

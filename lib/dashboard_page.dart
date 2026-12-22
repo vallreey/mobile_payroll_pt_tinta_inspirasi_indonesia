@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dashboard_data.dart';
+import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
 
 class DashboardHomePage extends StatefulWidget {
@@ -32,6 +33,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   void _openEmployeeManagement() {
     setState(() => _selectedTab = 3);
+  }
+
+  void _openEmployeeDocuments() {
+    setState(() => _selectedTab = 4);
   }
 
   Future<void> _signOut() async {
@@ -121,7 +126,11 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       body: SafeArea(
         bottom: false,
         child: data.isSuperAdmin && _selectedTab == 3
-            ? EmployeeManagementPage(onBack: () => setState(() => _selectedTab = 0))
+            ? EmployeeManagementPage(
+                onBack: () => setState(() => _selectedTab = 0),
+              )
+            : !data.isSuperAdmin && _selectedTab == 4
+            ? const EmployeeDocumentsPage()
             : Column(
                 children: [
                   _buildHeader(data, greeting),
@@ -369,11 +378,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
           onTap: _openEmployeeManagement,
         )
       else
-        const _MenuItem(
-          'Profil',
-          Icons.person_outline,
-          Color(0xFFF1F5F9),
+        _MenuItem(
+          'Dokumen',
+          Icons.folder_open_outlined,
+          const Color(0xFFF1F5F9),
           _muted,
+          onTap: _openEmployeeDocuments,
         ),
       const _MenuItem(
         'Laporan',
@@ -530,7 +540,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ? Icons.manage_accounts_outlined
             : Icons.notifications_none,
       ),
-      const _NavItem('Profil', Icons.person_outline),
+      _NavItem(
+        data.isSuperAdmin ? 'Profil' : 'Dokumen',
+        data.isSuperAdmin ? Icons.person_outline : Icons.folder_open_outlined,
+      ),
     ];
 
     return SafeArea(

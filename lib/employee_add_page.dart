@@ -1,4 +1,8 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'employee_document_service.dart';
 
 class EmployeeAddPage extends StatefulWidget {
   const EmployeeAddPage({
@@ -6,11 +10,13 @@ class EmployeeAddPage extends StatefulWidget {
     required this.departments,
     required this.supervisors,
     required this.onBack,
+    required this.onSaved,
   });
 
-  final List<String> departments;
-  final List<String> supervisors;
+  final List<EmployeeAddOption> departments;
+  final List<EmployeeAddOption> supervisors;
   final VoidCallback onBack;
+  final VoidCallback onSaved;
 
   @override
   State<EmployeeAddPage> createState() => _EmployeeAddPageState();
@@ -23,14 +29,25 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
   static const _border = Color(0xFFE2E8F0);
 
   final _formKey = GlobalKey<FormState>();
+  final Map<String, GlobalKey<FormFieldState<String>>> _fieldKeys = {};
+  final Map<String, PlatformFile> _selectedDocuments = {};
   bool _showPassword = false;
+  bool _isSaving = false;
+  int? _createdEmployeeId;
   String _role = 'karyawan';
   String _gender = '';
-  String _department = '';
+  String _department = '0';
   String _supervisor = '';
   String _employmentStatus = 'tetap';
   DateTime? _birthDate;
   DateTime? _joinDate;
+
+  GlobalKey<FormFieldState<String>> _fieldKey(String name) {
+    return _fieldKeys.putIfAbsent(
+      name,
+      () => GlobalKey<FormFieldState<String>>(),
+    );
+  }
 
   Future<void> _selectDate({required bool birthDate}) async {
     final current = birthDate ? _birthDate : _joinDate;
@@ -50,24 +67,130 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
     });
   }
 
-  void _attemptSubmit() {
-    if (!_formKey.currentState!.validate()) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Tampilan formulir siap. Penyimpanan akun memerlukan endpoint '
-          'Supabase Auth yang aman.',
-        ),
-      ),
-    );
+  Future<void> _attemptSubmit() async {
+    if (_isSaving) return;
+    if (_createdEmployeeId == null && !_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      if (_createdEmployeeId == null) {
+        final response = await Supabase.instance.client.rpc(
+          'create_employee_account',
+          params: {'p_payload': _accountPayload()},
+        );
+        if (response is! Map) {
+          throw const FormatException(
+            'Respons pembuatan akun dari Supabase tidak valid.',
+          );
+        }
+        final employeeId = _intValue(response['id_karyawan']);
+        if (employeeId == null) {
+          throw const FormatException(
+            'ID karyawan tidak ditemukan pada respons Supabase.',
+          );
+        }
+        _createdEmployeeId = employeeId;
+        if (mounted) setState(() {});
+      }
+
+      final employeeId = _createdEmployeeId!;
+      for (final entry in _selectedDocuments.entries.toList()) {
+        final type = EmployeeDocumentType.all.firstWhere(
+          (documentType) => documentType.key == entry.key,
+        );
+        await EmployeeDocumentService.upload(
+          employeeId: employeeId,
+          documentType: type,
+          file: entry.value,
+        );
+        if (mounted) {
+          setState(() => _selectedDocuments.remove(entry.key));
+        }
+      }
+
+      if (mounted) widget.onSaved();
+    } catch (error) {
+      if (!mounted) return;
+      final message = _createdEmployeeId == null
+          ? 'Gagal menyimpan karyawan: $error'
+          : 'Akun dan data karyawan sudah tersimpan. Unggahan dokumen '
+                'belum selesai: $error. Tekan tombol lagi untuk mencoba ulang.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
-  void _showUploadNotice() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Pengunggahan dokumen belum diaktifkan.'),
-      ),
-    );
+  Map<String, dynamic> _accountPayload() {
+    String? value(String name) => _fieldKeys[name]?.currentState?.value?.trim();
+    final quota = value('annual_leave_quota');
+    final remainingLeave = value('remaining_leave');
+    final departmentId = int.tryParse(_department);
+    final supervisorId = int.tryParse(_supervisor);
+
+    return {
+      'email': value('email'),
+      'password': value('password'),
+      'role': _role,
+      'full_name': value('full_name'),
+      'nik': value('nik'),
+      'gender': _gender.isEmpty ? null : _gender,
+      'birth_date': _birthDate == null ? null : _dateIso(_birthDate!),
+      'address': value('address'),
+      'position': value('position'),
+      'department_id': departmentId == null || departmentId == 0
+          ? null
+          : departmentId,
+      'supervisor_id': supervisorId == null || supervisorId == 0
+          ? null
+          : supervisorId,
+      'employment_status': _employmentStatus,
+      'join_date': _joinDate == null ? null : _dateIso(_joinDate!),
+      'annual_leave_quota': quota == null || quota.isEmpty ? null : quota,
+      'remaining_leave': remainingLeave == null || remainingLeave.isEmpty
+          ? null
+          : remainingLeave,
+      'base_salary': value('base_salary'),
+      'bank_name': value('bank_name'),
+      'bank_account_number': value('bank_account_number'),
+      'bank_account_holder': value('bank_account_holder'),
+    };
+  }
+
+  Future<void> _pickDocument(EmployeeDocumentType type) async {
+    try {
+      final file = await EmployeeDocumentService.pickDocument();
+      if (file == null || !mounted) return;
+      final size = await file.length();
+      if (size == null || size == 0) {
+        throw StateError('File kosong atau tidak dapat dibaca.');
+      }
+      if (size > EmployeeDocumentService.maxFileSize) {
+        throw StateError('Ukuran file maksimal 4 MB.');
+      }
+      if (mounted) {
+        setState(() => _selectedDocuments[type.key] = file);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gagal memilih file: $error')));
+    }
+  }
+
+  static int? _intValue(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '');
+  }
+
+  static String _dateIso(DateTime date) {
+    return '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -171,11 +294,11 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
   Widget _buildAccountSection() {
     return _FormSection(
       title: 'Akun login',
-      description:
-          'Akun langsung aktif dan disetujui. Berikan kata sandi awal kepada karyawan.',
+      description: 'Akun langsung aktif dan disetujui. Berikan kata sandi awal kepada karyawan.',
       children: [
         _textField(
           label: 'Email',
+          fieldKey: 'email',
           required: true,
           keyboardType: TextInputType.emailAddress,
           validator: (value) {
@@ -190,6 +313,7 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
         const SizedBox(height: 16),
         _textField(
           label: 'Kata sandi awal',
+          fieldKey: 'password',
           required: true,
           obscureText: !_showPassword,
           suffix: IconButton(
@@ -243,22 +367,22 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
       children: [
         _textField(
           label: 'Nama lengkap',
+          fieldKey: 'full_name',
           required: true,
-          validator: (value) =>
-              value == null || value.trim().isEmpty
-                  ? 'Nama lengkap wajib diisi.'
-                  : null,
+          validator: (value) => value == null || value.trim().isEmpty
+              ? 'Nama lengkap wajib diisi.'
+              : null,
         ),
         const SizedBox(height: 16),
         _textField(
           label: 'Employee ID (NIK)',
+          fieldKey: 'nik',
           required: true,
           hint: 'Contoh: KRY-0002',
           validator: (value) {
             final nik = value?.trim() ?? '';
             if (nik.isEmpty) return 'NIK wajib diisi.';
-            if (nik.length > 20 ||
-                !RegExp(r'^[A-Za-z0-9.-]+$').hasMatch(nik)) {
+            if (nik.length > 20 || !RegExp(r'^[A-Za-z0-9.-]+$').hasMatch(nik)) {
               return 'Gunakan maksimal 20 huruf, angka, titik, atau strip.';
             }
             return null;
@@ -285,6 +409,7 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
         const SizedBox(height: 16),
         _textField(
           label: 'Alamat',
+          fieldKey: 'address',
           maxLines: 3,
           keyboardType: TextInputType.streetAddress,
         ),
@@ -293,23 +418,23 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
   }
 
   Widget _buildEmploymentSection() {
-    final departmentOptions = <String, String>{'': 'Belum diisi'};
-    for (var index = 0; index < widget.departments.length; index++) {
-      departmentOptions['department_$index'] = widget.departments[index];
+    final departmentOptions = <String, String>{'0': 'Belum diisi'};
+    for (final department in widget.departments) {
+      departmentOptions[department.id.toString()] = department.name;
     }
 
     final supervisorOptions = <String, String>{
       '': 'Tanpa atasan (ditangani HRD)',
     };
-    for (var index = 0; index < widget.supervisors.length; index++) {
-      supervisorOptions['supervisor_$index'] = widget.supervisors[index];
+    for (final supervisor in widget.supervisors) {
+      supervisorOptions[supervisor.id.toString()] = supervisor.name;
     }
 
     return _FormSection(
       title: 'Kepegawaian',
       children: [
         _twoColumns(
-          _textField(label: 'Jabatan'),
+          _textField(label: 'Jabatan', fieldKey: 'position'),
           _dropdownField(
             label: 'Divisi',
             value: _department,
@@ -340,8 +465,7 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
               'kontrak': 'Kontrak',
               'percobaan': 'Percobaan',
             },
-            onChanged: (value) =>
-                setState(() => _employmentStatus = value),
+            onChanged: (value) => setState(() => _employmentStatus = value),
           ),
           _dateField(
             label: 'Tanggal masuk',
@@ -352,6 +476,7 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
         const SizedBox(height: 16),
         _textField(
           label: 'Kuota tahunan khusus (opsional)',
+          fieldKey: 'annual_leave_quota',
           keyboardType: TextInputType.number,
           hint: 'Kosongkan untuk mengikuti kuota default',
           validator: _nonNegativeIntegerValidator,
@@ -364,6 +489,7 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
         const SizedBox(height: 16),
         _textField(
           label: 'Sisa cuti saat ini (hari)',
+          fieldKey: 'remaining_leave',
           keyboardType: TextInputType.number,
           validator: _nonNegativeIntegerValidator,
         ),
@@ -382,20 +508,25 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
       children: [
         _textField(
           label: 'Gaji pokok per bulan (Rp)',
+          fieldKey: 'base_salary',
           keyboardType: TextInputType.number,
           initialValue: '0',
           validator: _nonNegativeNumberValidator,
         ),
         const SizedBox(height: 16),
         _twoColumns(
-          _textField(label: 'Nama bank'),
+          _textField(label: 'Nama bank', fieldKey: 'bank_name'),
           _textField(
             label: 'No. rekening',
+            fieldKey: 'bank_account_number',
             keyboardType: TextInputType.number,
           ),
         ),
         const SizedBox(height: 16),
-        _textField(label: 'Nama pemilik rekening'),
+        _textField(
+          label: 'Nama pemilik rekening',
+          fieldKey: 'bank_account_holder',
+        ),
         const SizedBox(height: 20),
         const Divider(height: 1, color: _border),
         const SizedBox(height: 16),
@@ -447,32 +578,29 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
   }
 
   Widget _buildDocumentsSection() {
-    const documents = [
-      'Scan KTP',
-      'Lamaran Kerja',
-      'Jaminan BPKB',
-      'Jaminan Ijazah',
-      'Kartu Keluarga',
-    ];
-
     return _FormSection(
       title: 'Dokumen',
       children: [
-        for (var index = 0; index < documents.length; index++) ...[
-          _uploadField(documents[index]),
-          if (index != documents.length - 1)
+        for (
+          var index = 0;
+          index < EmployeeDocumentType.all.length;
+          index++
+        ) ...[
+          _uploadField(EmployeeDocumentType.all[index]),
+          if (index != EmployeeDocumentType.all.length - 1)
             const Divider(height: 24, color: _border),
         ],
       ],
     );
   }
 
-  Widget _uploadField(String title) {
+  Widget _uploadField(EmployeeDocumentType type) {
+    final selectedFile = _selectedDocuments[type.key];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          title,
+          type.label,
           style: const TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 13,
@@ -486,7 +614,7 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
           runSpacing: 8,
           children: [
             OutlinedButton.icon(
-              onPressed: _showUploadNotice,
+              onPressed: _isSaving ? null : () => _pickDocument(type),
               icon: const Icon(Icons.upload_file, size: 17),
               label: const Text('Pilih file'),
               style: OutlinedButton.styleFrom(
@@ -495,12 +623,26 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
                 side: BorderSide.none,
               ),
             ),
-            const Text(
+          ],
+        ),
+        if (selectedFile != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              selectedFile.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
+          )
+        else
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
               'Belum ada file dipilih',
               style: TextStyle(color: _muted, fontSize: 12),
             ),
-          ],
-        ),
+          ),
         const SizedBox(height: 4),
         const Text(
           'JPG, PNG, atau PDF; maksimal 4 MB.',
@@ -514,9 +656,19 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final addButton = FilledButton.icon(
-          onPressed: _attemptSubmit,
-          icon: const Icon(Icons.person_add_alt_1, size: 18),
-          label: const Text('Tambah karyawan'),
+          onPressed: _isSaving ? null : _attemptSubmit,
+          icon: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.person_add_alt_1, size: 18),
+          label: Text(
+            _createdEmployeeId == null
+                ? 'Tambah karyawan'
+                : 'Selesaikan unggahan',
+          ),
           style: FilledButton.styleFrom(
             backgroundColor: _blue,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -533,20 +685,12 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
         if (constraints.maxWidth < 520) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              addButton,
-              const SizedBox(height: 10),
-              cancelButton,
-            ],
+            children: [addButton, const SizedBox(height: 10), cancelButton],
           );
         }
         return Row(
           mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            cancelButton,
-            const SizedBox(width: 12),
-            addButton,
-          ],
+          children: [cancelButton, const SizedBox(width: 12), addButton],
         );
       },
     );
@@ -556,9 +700,7 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 560) {
-          return Column(
-            children: [first, const SizedBox(height: 16), second],
-          );
+          return Column(children: [first, const SizedBox(height: 16), second]);
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -574,6 +716,7 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
 
   Widget _textField({
     required String label,
+    String? fieldKey,
     bool required = false,
     String? hint,
     String? initialValue,
@@ -589,15 +732,17 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
         _fieldLabel(label, required: required),
         const SizedBox(height: 7),
         TextFormField(
+          key: fieldKey == null ? null : _fieldKey(fieldKey),
           initialValue: initialValue,
           obscureText: obscureText,
           keyboardType: keyboardType,
           maxLines: obscureText ? 1 : maxLines,
-          validator: validator ??
+          validator:
+              validator ??
               (required
                   ? (value) => value == null || value.trim().isEmpty
-                      ? '$label wajib diisi.'
-                      : null
+                        ? '$label wajib diisi.'
+                        : null
                   : null),
           decoration: _inputDecoration(hint: hint, suffix: suffix),
         ),
@@ -625,10 +770,7 @@ class _EmployeeAddPageState extends State<EmployeeAddPage> {
               .map(
                 (option) => DropdownMenuItem(
                   value: option.key,
-                  child: Text(
-                    option.value,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: Text(option.value, overflow: TextOverflow.ellipsis),
                 ),
               )
               .toList(growable: false),
@@ -789,4 +931,11 @@ class _FormSection extends StatelessWidget {
       ),
     );
   }
+}
+
+class EmployeeAddOption {
+  const EmployeeAddOption({required this.id, required this.name});
+
+  final int id;
+  final String name;
 }
