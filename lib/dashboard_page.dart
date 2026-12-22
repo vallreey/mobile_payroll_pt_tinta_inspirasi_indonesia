@@ -7,6 +7,7 @@ import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
 import 'location_tracking_page.dart';
 import 'notification_page.dart';
+import 'payroll_page.dart';
 
 class DashboardHomePage extends StatefulWidget {
   const DashboardHomePage({super.key});
@@ -37,6 +38,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   void _openEmployeeManagement() {
     setState(() => _selectedTab = 3);
+  }
+
+  void _openPayroll() {
+    setState(() => _selectedTab = 2);
   }
 
   void _openEmployeeDocuments() {
@@ -163,6 +168,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ? LocationTrackingPage(
                 isSuperAdmin: data.isSuperAdmin,
                 onBack: () => setState(() => _showTracking = false),
+              )
+            : data.isSuperAdmin && _selectedTab == 2
+            ? PayrollManagementPage(
+                onBack: () => setState(() => _selectedTab = 0),
               )
             : data.isSuperAdmin && _selectedTab == 4
             ? ProfilePage(onSignOut: _signOut)
@@ -436,11 +445,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         Color(0xFF12883E),
         onTap: _openLocationTracking,
       ),
-      const _MenuItem(
+      _MenuItem(
         'Penggajian',
         Icons.payments_outlined,
         Color(0xFFF3E8FF),
         Color(0xFF7E22CE),
+        onTap: _openPayroll,
       ),
       const _MenuItem(
         'Izin & Cuti',
@@ -615,21 +625,21 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   }
 
   Widget _buildBottomNavigation(DashboardData data) {
-    final tabs = [
-      const _NavItem('Beranda', Icons.home_filled),
-      const _NavItem('Absensi', Icons.schedule),
-      const _NavItem('Pengajuan', Icons.description_outlined),
-      _NavItem(
-        data.isSuperAdmin ? 'Karyawan' : 'Notifikasi',
-        data.isSuperAdmin
-            ? Icons.manage_accounts_outlined
-            : Icons.notifications_none,
-      ),
-      _NavItem(
-        data.isSuperAdmin ? 'Profil' : 'Dokumen',
-        data.isSuperAdmin ? Icons.person_outline : Icons.folder_open_outlined,
-      ),
-    ];
+    final tabs = data.isSuperAdmin
+        ? const [
+            _NavItem('Beranda', Icons.home_filled),
+            _NavItem('Absensi', Icons.schedule),
+            _NavItem('Penggajian', Icons.payments_outlined),
+            _NavItem('Karyawan', Icons.manage_accounts_outlined),
+            _NavItem('Profil', Icons.person_outline),
+          ]
+        : [
+            const _NavItem('Beranda', Icons.home_filled),
+            const _NavItem('Absensi', Icons.schedule),
+            const _NavItem('Pengajuan', Icons.description_outlined),
+            const _NavItem('Notifikasi', Icons.notifications_none),
+            const _NavItem('Dokumen', Icons.folder_open_outlined),
+          ];
 
     return SafeArea(
       top: false,
