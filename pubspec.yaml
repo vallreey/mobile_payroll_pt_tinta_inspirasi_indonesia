@@ -36,6 +36,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.18.5
   file_picker: ^13.6.3
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +62,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/images/tracking_lokasi_assets/
 
   fonts:
     - family: Poppins

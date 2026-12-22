@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dashboard_data.dart';
 import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
+import 'location_tracking_page.dart';
 
 class DashboardHomePage extends StatefulWidget {
   const DashboardHomePage({super.key});
@@ -20,6 +21,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   late Future<DashboardData> _dashboard;
   int _selectedTab = 0;
+  bool _showTracking = false;
 
   @override
   void initState() {
@@ -37,6 +39,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   void _openEmployeeDocuments() {
     setState(() => _selectedTab = 4);
+  }
+
+  void _openLocationTracking() {
+    setState(() => _showTracking = true);
   }
 
   Future<void> _signOut() async {
@@ -125,7 +131,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
         bottom: false,
-        child: data.isSuperAdmin && _selectedTab == 3
+        child: _showTracking
+            ? LocationTrackingPage(
+                isSuperAdmin: data.isSuperAdmin,
+                onBack: () => setState(() => _showTracking = false),
+              )
+            : data.isSuperAdmin && _selectedTab == 3
             ? EmployeeManagementPage(
                 onBack: () => setState(() => _selectedTab = 0),
               )
@@ -345,11 +356,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   Widget _buildQuickMenu(DashboardData data) {
     final items = [
       const _MenuItem('Absensi', Icons.schedule, Color(0xFFEFF6FF), _blue),
-      const _MenuItem(
+      _MenuItem(
         'Tracking Lokasi',
         Icons.near_me,
         Color(0xFFDCFCE7),
         Color(0xFF12883E),
+        onTap: _openLocationTracking,
       ),
       const _MenuItem(
         'Penggajian',
@@ -560,7 +572,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
               Expanded(
                 child: InkWell(
                   onTap: () {
-                    setState(() => _selectedTab = index);
+                    setState(() {
+                      _showTracking = false;
+                      _selectedTab = index;
+                    });
                   },
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(
