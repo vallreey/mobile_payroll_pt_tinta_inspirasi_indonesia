@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'dashboard_page.dart';
 import 'login_page.dart';
 import 'supabase_config.dart';
 
@@ -51,9 +52,8 @@ class _AuthGate extends StatelessWidget {
                 state.session != null,
           ),
       initialData: false,
-      builder: (context, snapshot) => snapshot.data == true
-          ? const DashboardPage()
-          : const LoginPage(),
+      builder: (context, snapshot) =>
+          snapshot.data == true ? const DashboardHomePage() : const LoginPage(),
     );
   }
 }
