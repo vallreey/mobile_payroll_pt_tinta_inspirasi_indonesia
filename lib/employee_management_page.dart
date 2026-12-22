@@ -5,7 +5,9 @@ import 'employee_detail_page.dart';
 import 'employee_management_actions.dart';
 
 class EmployeeManagementPage extends StatefulWidget {
-  const EmployeeManagementPage({super.key});
+  const EmployeeManagementPage({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   State<EmployeeManagementPage> createState() => _EmployeeManagementPageState();
@@ -170,9 +172,8 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
           return _buildError(snapshot.error!);
         }
         if (!snapshot.hasData) {
-          return const Scaffold(
-            backgroundColor: Color(0xFFF8FAFC),
-            body: Center(child: CircularProgressIndicator(color: _blue)),
+          return const Center(
+            child: CircularProgressIndicator(color: _blue),
           );
         }
         return _buildPage(snapshot.data!);
@@ -181,49 +182,49 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
   }
 
   Widget _buildError(Object error) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        title: const Text('Karyawan'),
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.cloud_off_outlined,
-                color: Color(0xFFD13B3B),
-                size: 44,
+    return Column(
+      children: [
+        _buildHeader(),
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.cloud_off_outlined,
+                    color: Color(0xFFD13B3B),
+                    size: 44,
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Data karyawan tidak dapat dimuat',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _navy,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    error.toString(),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: _muted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: _reload,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Coba lagi'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
-              const Text(
-                'Data karyawan tidak dapat dimuat',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _navy,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                error.toString(),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: _muted, fontSize: 13),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _reload,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Coba lagi'),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -237,53 +238,47 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
         .take(_pageSize)
         .toList(growable: false);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            _buildHeader(),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 960),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Karyawan',
-                          style: TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontSize: 21,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        const Text(
-                          'Gambaran umum karyawan di perusahaan',
-                          style: TextStyle(color: _muted, fontSize: 14),
-                        ),
-                        const SizedBox(height: 20),
-                        _buildSummaryCards(data),
-                        const SizedBox(height: 20),
-                        _buildEmployeeList(
-                          data,
-                          filteredEmployees,
-                          pageEmployees,
-                          pageCount,
-                        ),
-                      ],
+    return Column(
+      children: [
+        _buildHeader(),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Karyawan',
+                      style: TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 21,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 5),
+                    const Text(
+                      'Gambaran umum karyawan di perusahaan',
+                      style: TextStyle(color: _muted, fontSize: 14),
+                    ),
+                    const SizedBox(height: 20),
+                    _buildSummaryCards(data),
+                    const SizedBox(height: 20),
+                    _buildEmployeeList(
+                      data,
+                      filteredEmployees,
+                      pageEmployees,
+                      pageCount,
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -299,7 +294,7 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
         children: [
           IconButton(
             tooltip: 'Kembali',
-            onPressed: () => Navigator.of(context).maybePop(),
+            onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
             icon: const Icon(Icons.arrow_back, color: _navy),
           ),
           const SizedBox(width: 6),

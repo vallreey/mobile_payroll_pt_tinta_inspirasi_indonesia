@@ -30,6 +30,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     setState(() => _dashboard = DashboardData.load());
   }
 
+  void _openEmployeeManagement() {
+    setState(() => _selectedTab = 3);
+  }
+
   Future<void> _signOut() async {
     try {
       await Supabase.instance.client.auth.signOut();
@@ -116,30 +120,32 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            _buildHeader(data, greeting),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildAttendanceCard(data),
-                    const SizedBox(height: 20),
-                    _buildQuickMenu(data),
-                    const SizedBox(height: 24),
-                    _buildSectionHeading('Ringkasan Bulan Ini'),
-                    const SizedBox(height: 12),
-                    _buildSummary(data),
-                    const SizedBox(height: 20),
-                    _buildRecentActivity(data.recentAttendance),
-                  ],
-                ),
+        child: data.isSuperAdmin && _selectedTab == 3
+            ? EmployeeManagementPage(onBack: () => setState(() => _selectedTab = 0))
+            : Column(
+                children: [
+                  _buildHeader(data, greeting),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildAttendanceCard(data),
+                          const SizedBox(height: 20),
+                          _buildQuickMenu(data),
+                          const SizedBox(height: 24),
+                          _buildSectionHeading('Ringkasan Bulan Ini'),
+                          const SizedBox(height: 12),
+                          _buildSummary(data),
+                          const SizedBox(height: 20),
+                          _buildRecentActivity(data.recentAttendance),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
       bottomNavigationBar: _buildBottomNavigation(data),
     );
@@ -360,11 +366,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
           Icons.groups_outlined,
           const Color(0xFFFFF1F2),
           const Color(0xFFE11D48),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (context) => const EmployeeManagementPage(),
-            ),
-          ),
+          onTap: _openEmployeeManagement,
         )
       else
         const _MenuItem(
@@ -546,13 +548,6 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                 child: InkWell(
                   onTap: () {
                     setState(() => _selectedTab = index);
-                    if (index == 3 && data.isSuperAdmin) {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (context) => const EmployeeManagementPage(),
-                        ),
-                      );
-                    }
                   },
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(
