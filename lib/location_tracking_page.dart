@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -110,14 +111,31 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
     return points;
   }
 
-  void _focusEmployee(TrackedEmployee employee, TrackingData data) {
+  void _selectEmployee(TrackedEmployee employee) {
     setState(() => _selectedEmployeeId = employee.id);
-    for (final record in data.latestRecords) {
-      if (record.employeeId == employee.id) {
-        _mapKey.currentState?.focus(record.latitude, record.longitude);
-        break;
-      }
+  }
+
+  void _viewEmployeeLocation(TrackingRecord? record) {
+    if (record == null) {
+      _showMessage('Karyawan ini belum memiliki data lokasi.');
+      return;
     }
+    _mapKey.currentState?.focus(record.latitude, record.longitude);
+  }
+
+  Future<void> _showEmployeeHistory(
+    TrackedEmployee employee,
+    TrackingRecord? latestRecord,
+  ) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => Dialog.fullscreen(
+        child: EmployeeTrackingHistoryPage(
+          employee: employee,
+          initialDate: latestRecord?.recordedAt ?? DateTime.now(),
+        ),
+      ),
+    );
   }
 
   void _showMessage(String message) {
@@ -410,15 +428,6 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
           ),
         )
         .toList(growable: false);
-    final selectedEmployee = data.employees
-        .where((employee) => employee.id == _selectedEmployeeId)
-        .firstOrNull;
-    final selectedRecord = selectedEmployee == null
-        ? null
-        : data.latestRecords
-              .where((record) => record.employeeId == selectedEmployee.id)
-              .firstOrNull;
-
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       child: Column(
@@ -459,8 +468,6 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
           _buildMapCard(data, points),
           const SizedBox(height: 18),
           _buildActivityCard(data),
-          const SizedBox(height: 18),
-          _buildDetailsCard(selectedEmployee, selectedRecord),
           const SizedBox(height: 18),
           _buildEmployeesCard(filteredEmployees, data),
         ],
@@ -802,50 +809,181 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Detail lokasi',
-            style: TextStyle(
-              color: _navy,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Detail lokasi',
+                      style: TextStyle(
+                        color: _navy,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    SizedBox(height: 3),
+                    Text(
+                      'Karyawan yang dipilih',
+                      style: TextStyle(color: _muted, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              if (record != null)
+                _statusBadge(
+                  record.isRecent ? 'Live' : 'Data lama',
+                  record.isRecent,
+                ),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           if (employee == null)
             _emptyMessage('Pilih karyawan untuk melihat detail lokasi.')
-          else if (record == null)
-            _emptyMessage('${employee.name} belum memiliki data lokasi.')
-          else
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          else ...[
+            Row(
               children: [
-                Text(
-                  employee.name,
-                  style: const TextStyle(
-                    color: _navy,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                CircleAvatar(
+                  radius: 25,
+                  backgroundColor: const Color(0xFFEFF6FF),
+                  child: Text(
+                    _initials(employee.name),
+                    style: const TextStyle(
+                      color: _blue,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Pembaruan: ${record.dateLabel} ${record.timeLabel}',
-                  style: const TextStyle(color: _muted, fontSize: 12),
-                ),
-                Text(
-                  'Koordinat: ${record.latitude.toStringAsFixed(6)}, '
-                  '${record.longitude.toStringAsFixed(6)}',
-                  style: const TextStyle(color: _muted, fontSize: 12),
-                ),
-                if (record.locationDescription.isNotEmpty)
-                  Text(
-                    record.locationDescription,
-                    style: const TextStyle(color: _muted, fontSize: 12),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        employee.name,
+                        style: const TextStyle(
+                          color: _navy,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        employee.jobTitle ?? '—',
+                        style: const TextStyle(color: _muted, fontSize: 12),
+                      ),
+                    ],
                   ),
+                ),
               ],
             ),
+            const SizedBox(height: 16),
+            _detailValue(
+              'Tujuan',
+              record == null || record.locationDescription.isEmpty
+                  ? '—'
+                  : record.locationDescription,
+            ),
+            const SizedBox(height: 10),
+            _detailValue(
+              'Pembaruan',
+              record == null
+                  ? 'Belum ada data'
+                  : _relativeTime(record.recordedAt),
+            ),
+            const SizedBox(height: 10),
+            _detailValue(
+              'Koordinat',
+              record == null
+                  ? '—'
+                  : '${record.latitude.toStringAsFixed(6)}, '
+                        '${record.longitude.toStringAsFixed(6)}',
+            ),
+            if (record != null && !record.isRecent) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'Lokasi mungkin sudah tidak aktual; terakhir diterima '
+                  '${_relativeTime(record.recordedAt)}.',
+                  style: const TextStyle(
+                    color: Color(0xFFB45309),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: record == null
+                    ? null
+                    : () => _viewEmployeeLocation(record),
+                icon: const Icon(Icons.location_on_outlined),
+                label: const Text('Lihat Lokasi'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _blue,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  side: const BorderSide(color: Color(0xFFBFDBFE)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => _showEmployeeHistory(employee, record),
+                style: FilledButton.styleFrom(
+                  foregroundColor: const Color(0xFF4338CA),
+                  backgroundColor: const Color(0xFFEEF2FF),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                ),
+                child: const Text('Lihat Detail'),
+              ),
+            ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _detailValue(String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 92,
+          child: Text(
+            label,
+            style: const TextStyle(color: _muted, fontSize: 12),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: _navy,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -900,63 +1038,75 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
     final selected = employee.id == _selectedEmployeeId;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: selected ? const Color(0xFFEFF6FF) : Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => _focusEmployee(employee, data),
-          child: Container(
-            padding: const EdgeInsets.all(11),
-            decoration: BoxDecoration(
-              border: Border.all(color: selected ? _blue : _border),
+      child: Column(
+        children: [
+          Material(
+            color: selected ? const Color(0xFFEFF6FF) : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
               borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: const Color(0xFFEFF6FF),
-                  child: Text(
-                    _initials(employee.name),
-                    style: const TextStyle(
-                      color: _blue,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+              onTap: () => _selectEmployee(employee),
+              child: Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  border: Border.all(color: selected ? _blue : _border),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        employee.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: const Color(0xFFEFF6FF),
+                      child: Text(
+                        _initials(employee.name),
                         style: const TextStyle(
-                          color: _navy,
-                          fontSize: 12,
+                          color: _blue,
+                          fontSize: 10,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      Text(
-                        record == null
-                            ? employee.jobTitle ?? 'Belum ada data lokasi'
-                            : '${employee.jobTitle ?? 'Karyawan'} · ${record.timeLabel}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: _muted, fontSize: 10),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            employee.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: _navy,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            record == null
+                                ? employee.jobTitle ?? 'Belum ada data lokasi'
+                                : '${employee.jobTitle ?? 'Karyawan'} · ${record.timeLabel}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: _muted, fontSize: 10),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    Icon(
+                      selected ? Icons.expand_less : Icons.chevron_right,
+                      color: _muted,
+                      size: 19,
+                    ),
+                  ],
                 ),
-                const Icon(Icons.chevron_right, color: _muted, size: 19),
-              ],
+              ),
             ),
           ),
-        ),
+          if (selected) ...[
+            const SizedBox(height: 8),
+            _buildDetailsCard(employee, record),
+          ],
+        ],
       ),
     );
   }
@@ -1066,7 +1216,8 @@ class TrackingData {
         .select(
           'id_tracking,id_karyawan,tanggal,waktu,latitude,longitude,keterangan,created_at',
         )
-        .order('created_at', ascending: false)
+        .order('tanggal', ascending: false)
+        .order('waktu', ascending: false)
         .limit(500);
     final employeeIds = employees.map((employee) => employee.id).toSet();
     final latestByEmployee = <int, TrackingRecord>{};
@@ -1170,8 +1321,8 @@ class TrackingRecord {
     final date = row['tanggal']?.toString() ?? '';
     final time = row['waktu']?.toString() ?? '';
     final recordedAt =
-        DateTime.tryParse(row['created_at']?.toString() ?? '') ??
         DateTime.tryParse('${date}T$time') ??
+        DateTime.tryParse(row['created_at']?.toString() ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0);
     return TrackingRecord(
       employeeId: _toInt(row['id_karyawan']) ?? 0,
@@ -1181,6 +1332,531 @@ class TrackingRecord {
       recordedAt: recordedAt,
     );
   }
+}
+
+class EmployeeTrackingHistoryPage extends StatefulWidget {
+  const EmployeeTrackingHistoryPage({
+    super.key,
+    required this.employee,
+    required this.initialDate,
+  });
+
+  final TrackedEmployee employee;
+  final DateTime initialDate;
+
+  @override
+  State<EmployeeTrackingHistoryPage> createState() =>
+      _EmployeeTrackingHistoryPageState();
+}
+
+class _EmployeeTrackingHistoryPageState
+    extends State<EmployeeTrackingHistoryPage> {
+  static const _blue = Color(0xFF2563EB);
+  static const _navy = Color(0xFF172554);
+  static const _muted = Color(0xFF64748B);
+  static const _border = Color(0xFFE2E8F0);
+
+  final _mapKey = GlobalKey<_LeafletMapViewState>();
+  late DateTime _selectedDate;
+  late Future<List<TrackingRecord>> _records;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDate = DateTime(
+      widget.initialDate.year,
+      widget.initialDate.month,
+      widget.initialDate.day,
+    );
+    _records = _loadRecords();
+  }
+
+  Future<List<TrackingRecord>> _loadRecords() async {
+    final rows = await Supabase.instance.client
+        .from('tbl_tracking_lokasi')
+        .select(
+          'id_tracking,id_karyawan,tanggal,waktu,latitude,longitude,keterangan,created_at',
+        )
+        .eq('id_karyawan', widget.employee.id)
+        .eq('tanggal', _dateKey(_selectedDate))
+        .order('waktu')
+        .limit(1000);
+    return rows.map(TrackingRecord.fromMap).toList(growable: false);
+  }
+
+  Future<void> _chooseDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate.isAfter(now) ? now : _selectedDate,
+      firstDate: DateTime(2000),
+      lastDate: now,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDate = picked;
+      _records = _loadRecords();
+    });
+  }
+
+  void _showToday() {
+    setState(() {
+      final now = DateTime.now();
+      _selectedDate = DateTime(now.year, now.month, now.day);
+      _records = _loadRecords();
+    });
+  }
+
+  List<MapPoint> _routeMarkers(List<TrackingRecord> records) {
+    return [
+      for (var index = 0; index < records.length; index++)
+        MapPoint(
+          latitude: records[index].latitude,
+          longitude: records[index].longitude,
+          title: index == 0
+              ? 'Mulai'
+              : index == records.length - 1
+              ? 'Akhir'
+              : 'Kunjungan',
+          description:
+              '${records[index].timeLabel}'
+              '${records[index].locationDescription.isEmpty ? '' : ' · ${records[index].locationDescription}'}',
+          kind: index == 0
+              ? 'start'
+              : index == records.length - 1
+              ? 'end'
+              : 'visit',
+          employeeId: widget.employee.id,
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: _navy,
+        titleSpacing: 4,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Riwayat perjalanan',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            ),
+            Text(
+              widget.employee.name,
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Tutup',
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+      body: FutureBuilder<List<TrackingRecord>>(
+        future: _records,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _historyMessage(
+              'Riwayat lokasi gagal dimuat.\n${snapshot.error}',
+              onRetry: () => setState(() => _records = _loadRecords()),
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator(color: _blue));
+          }
+          return _buildHistory(snapshot.data!);
+        },
+      ),
+    );
+  }
+
+  Widget _buildHistory(List<TrackingRecord> records) {
+    final markers = _routeMarkers(records);
+    final distanceMeters = _distanceMeters(records);
+    final duration = records.length < 2
+        ? Duration.zero
+        : records.last.recordedAt.difference(records.first.recordedAt);
+    final uniqueLocations = records
+        .map(
+          (record) =>
+              '${record.latitude.toStringAsFixed(5)},'
+              '${record.longitude.toStringAsFixed(5)}',
+        )
+        .toSet()
+        .length;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _chooseDate,
+                  icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                  label: Text(_dateLabel(_selectedDate)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _navy,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: _showToday,
+                child: const Text('Hari ini'),
+              ),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 12),
+              child: Text(
+                '${records.length} titik GPS · ${_dateLabel(_selectedDate)}',
+                style: const TextStyle(color: _muted, fontSize: 11),
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: _border),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    height: 340,
+                    child: _LeafletMapView(
+                      key: _mapKey,
+                      markers: markers,
+                      routePoints: markers,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 16,
+                  runSpacing: 8,
+                  children: [
+                    _LegendItem(color: Color(0xFF12883E), label: 'Awal'),
+                    _LegendItem(color: Color(0xFFF59E0B), label: 'Kunjungan'),
+                    _LegendItem(color: Color(0xFFD13B3B), label: 'Akhir'),
+                    _LegendItem(color: Color(0xFF7C3AED), label: 'Live'),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'Leaflet | © OpenStreetMap',
+                    style: TextStyle(color: _muted, fontSize: 10),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 9,
+            crossAxisSpacing: 9,
+            childAspectRatio: 1.8,
+            children: [
+              _historyMetric('Jarak tercatat', _distanceLabel(distanceMeters)),
+              _historyMetric('Durasi tercatat', _durationLabel(duration)),
+              _historyMetric('Lokasi dikunjungi', '$uniqueLocations'),
+              _historyMetric(
+                'Mulai – selesai',
+                records.isEmpty
+                    ? '—'
+                    : '${records.first.timeLabel} – ${records.last.timeLabel}',
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _historyStatus(records),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Timeline perjalanan',
+                  style: TextStyle(
+                    color: _navy,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                '${records.length} aktivitas',
+                style: const TextStyle(color: _muted, fontSize: 11),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (records.isEmpty)
+            _historyMessage('Tidak ada data lokasi pada tanggal ini.')
+          else
+            for (var index = 0; index < records.length && index < 100; index++)
+              _timelineItem(records[index], index, records.length),
+          if (records.length > 100)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Menampilkan 100 dari ${records.length} titik GPS.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _muted, fontSize: 11),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _historyMetric(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: _muted, fontSize: 10),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _navy,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _historyStatus(List<TrackingRecord> records) {
+    if (records.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Text(
+          'Belum ada pembaruan lokasi untuk tanggal ini.',
+          style: TextStyle(color: _muted, fontSize: 12),
+        ),
+      );
+    }
+
+    final latest = records.last;
+    final status = latest.isRecent
+        ? 'Lokasi terakhir diperbarui ${_relativeTime(latest.recordedAt)}.'
+        : 'Terakhir tercatat ${latest.timeLabel}; pembaruan lebih dari 5 menit.';
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text.rich(
+        TextSpan(
+          style: const TextStyle(color: _muted, fontSize: 12),
+          children: [
+            const TextSpan(
+              text: 'Status lokasi terakhir: ',
+              style: TextStyle(color: _navy, fontWeight: FontWeight.w600),
+            ),
+            TextSpan(text: status),
+            TextSpan(
+              text:
+                  '\n${latest.latitude.toStringAsFixed(6)}, '
+                  '${latest.longitude.toStringAsFixed(6)}',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _timelineItem(TrackingRecord record, int index, int recordCount) {
+    final isFirst = index == 0;
+    final isLast = index == recordCount - 1;
+    final color = isFirst
+        ? const Color(0xFF12883E)
+        : isLast
+        ? const Color(0xFFD13B3B)
+        : const Color(0xFFF59E0B);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: _border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(Icons.location_on, color: color, size: 19),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isFirst
+                      ? 'Titik awal'
+                      : isLast
+                      ? 'Titik akhir'
+                      : 'Titik GPS',
+                  style: const TextStyle(
+                    color: _navy,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${record.timeLabel} · '
+                  '${record.latitude.toStringAsFixed(6)}, '
+                  '${record.longitude.toStringAsFixed(6)}',
+                  style: const TextStyle(color: _muted, fontSize: 10),
+                ),
+                if (record.locationDescription.isNotEmpty)
+                  Text(
+                    record.locationDescription,
+                    style: const TextStyle(color: _muted, fontSize: 10),
+                  ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () =>
+                _mapKey.currentState?.focus(record.latitude, record.longitude),
+            child: const Text('Lihat Lokasi'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _historyMessage(String message, {VoidCallback? onRetry}) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
+            if (onRetry != null) ...[
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Coba lagi'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  double _distanceMeters(List<TrackingRecord> records) {
+    var distance = 0.0;
+    for (var index = 1; index < records.length; index++) {
+      distance += _distanceBetween(records[index - 1], records[index]);
+    }
+    return distance;
+  }
+
+  double _distanceBetween(TrackingRecord from, TrackingRecord to) {
+    const earthRadius = 6371000.0;
+    final latitudeDelta = _radians(to.latitude - from.latitude);
+    final longitudeDelta = _radians(to.longitude - from.longitude);
+    final a =
+        math.sin(latitudeDelta / 2) * math.sin(latitudeDelta / 2) +
+        math.cos(_radians(from.latitude)) *
+            math.cos(_radians(to.latitude)) *
+            math.sin(longitudeDelta / 2) *
+            math.sin(longitudeDelta / 2);
+    return earthRadius * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+  }
+
+  double _radians(double degrees) => degrees * math.pi / 180;
+
+  String _distanceLabel(double meters) => meters < 1000
+      ? '${meters.round()} m'
+      : '${(meters / 1000).toStringAsFixed(1)} km';
+
+  String _durationLabel(Duration duration) {
+    if (duration.inHours > 0) {
+      return '${duration.inHours} jam ${duration.inMinutes.remainder(60)} mnt';
+    }
+    return '${duration.inMinutes} mnt';
+  }
+
+  String _dateLabel(DateTime date) {
+    const months = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+  String _dateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
 }
 
 class TrackingGoal {
@@ -1264,6 +1940,32 @@ class MapPoint {
   };
 }
 
+class _LegendItem extends StatelessWidget {
+  const _LegendItem({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+        ),
+      ],
+    );
+  }
+}
+
 class _LocationForm {
   const _LocationForm(this.name, this.description);
 
@@ -1283,10 +1985,12 @@ class _LeafletMapView extends StatefulWidget {
   const _LeafletMapView({
     super.key,
     required this.markers,
+    this.routePoints = const [],
     this.onPointSelected,
   });
 
   final List<MapPoint> markers;
+  final List<MapPoint> routePoints;
   final ValueChanged<MapPoint>? onPointSelected;
 
   @override
@@ -1296,6 +2000,8 @@ class _LeafletMapView extends StatefulWidget {
 class _LeafletMapViewState extends State<_LeafletMapView> {
   late final WebViewController _controller;
   bool _ready = false;
+  List<double>? _pendingFocus;
+  bool _pendingFitAll = false;
 
   @override
   void initState() {
@@ -1308,6 +2014,14 @@ class _LeafletMapViewState extends State<_LeafletMapView> {
           onPageFinished: (_) {
             _ready = true;
             _syncMarkers();
+            final pendingFocus = _pendingFocus;
+            if (pendingFocus != null) {
+              focus(pendingFocus[0], pendingFocus[1]);
+              _pendingFocus = null;
+            } else if (_pendingFitAll) {
+              fitAll();
+              _pendingFitAll = false;
+            }
           },
         ),
       )
@@ -1317,7 +2031,10 @@ class _LeafletMapViewState extends State<_LeafletMapView> {
   @override
   void didUpdateWidget(covariant _LeafletMapView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.markers != widget.markers) _syncMarkers();
+    if (_signature(oldWidget.markers) != _signature(widget.markers) ||
+        _signature(oldWidget.routePoints) != _signature(widget.routePoints)) {
+      _syncMarkers();
+    }
   }
 
   void _onMapMessage(JavaScriptMessage message) {
@@ -1345,18 +2062,32 @@ class _LeafletMapViewState extends State<_LeafletMapView> {
     final markers = jsonEncode(
       widget.markers.map((point) => point.toMap()).toList(growable: false),
     );
+    final route = jsonEncode(
+      widget.routePoints.map((point) => point.toMap()).toList(growable: false),
+    );
     _controller.runJavaScript(
-      'window.setTrackingMarkers(${jsonEncode(markers)});',
+      'window.setTrackingMarkers(${jsonEncode(markers)}, ${jsonEncode(route)});',
     );
   }
 
+  String _signature(List<MapPoint> points) =>
+      jsonEncode(points.map((point) => point.toMap()).toList(growable: false));
+
   void focus(double latitude, double longitude) {
+    if (!_ready) {
+      _pendingFocus = [latitude, longitude];
+      return;
+    }
     _controller.runJavaScript(
       'window.focusTrackingPoint($latitude, $longitude);',
     );
   }
 
   void fitAll() {
+    if (!_ready) {
+      _pendingFitAll = true;
+      return;
+    }
     _controller.runJavaScript('window.fitTrackingMarkers();');
   }
 
@@ -1389,16 +2120,29 @@ const _leafletHtml = '''
       tracking: '#2563EB',
       goal: '#1E40AF',
       saved: '#12883E',
-      selected: '#D13B3B'
+      selected: '#D13B3B',
+      start: '#12883E',
+      visit: '#F59E0B',
+      end: '#D13B3B'
     };
-    window.setTrackingMarkers = function(raw) {
-      const markers = JSON.parse(raw);
+    const routeLayer = L.polyline([], {
+      color: '#7C3AED',
+      weight: 4,
+      opacity: 0.8
+    }).addTo(map);
+    window.setTrackingMarkers = function(rawMarkers, rawRoute) {
+      const markers = JSON.parse(rawMarkers);
+      const route = JSON.parse(rawRoute);
       markerLayer.clearLayers();
+      routeLayer.setLatLngs(route.map(function(point) {
+        return [point.latitude, point.longitude];
+      }));
       markers.forEach(function(point) {
         const marker = L.circleMarker(
           [point.latitude, point.longitude],
           {
-            radius: point.kind === 'tracking' ? 8 : 7,
+            radius: point.kind === 'tracking' || point.kind === 'start' ||
+              point.kind === 'end' ? 8 : 7,
             color: '#FFFFFF',
             weight: 2,
             fillColor: markerColors[point.kind] || '#2563EB',
@@ -1416,12 +2160,13 @@ const _leafletHtml = '''
         }
         marker.bindPopup(popup);
       });
-      if (markers.length > 0) window.fitTrackingMarkers();
+      if (route.length > 0 || markers.length > 0) window.fitTrackingMarkers();
     };
     window.fitTrackingMarkers = function() {
-      if (markerLayer.getLayers().length > 0 && markerLayer.getBounds().isValid()) {
-        map.fitBounds(markerLayer.getBounds(), { padding: [24, 24], maxZoom: 15 });
-      }
+      const bounds = L.latLngBounds([]);
+      if (markerLayer.getLayers().length > 0) bounds.extend(markerLayer.getBounds());
+      if (routeLayer.getLatLngs().length > 0) bounds.extend(routeLayer.getBounds());
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 15 });
     };
     window.focusTrackingPoint = function(latitude, longitude) {
       map.setView([latitude, longitude], 16);
@@ -1456,3 +2201,11 @@ String _formatDate(DateTime date) =>
 String _formatTime(DateTime date) =>
     '${date.hour.toString().padLeft(2, '0')}:'
     '${date.minute.toString().padLeft(2, '0')}';
+
+String _relativeTime(DateTime date) {
+  final difference = DateTime.now().difference(date);
+  if (difference.isNegative || difference.inMinutes < 1) return 'Baru saja';
+  if (difference.inMinutes < 60) return '${difference.inMinutes} menit lalu';
+  if (difference.inHours < 24) return '${difference.inHours} jam lalu';
+  return '${difference.inDays} hari lalu';
+}
