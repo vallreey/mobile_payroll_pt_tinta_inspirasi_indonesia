@@ -8,6 +8,7 @@ import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
 import 'location_tracking_page.dart';
 import 'payroll_page.dart';
+import 'report_page.dart';
 
 class DashboardHomePage extends StatefulWidget {
   const DashboardHomePage({super.key});
@@ -25,6 +26,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   late Future<DashboardData> _dashboard;
   int _selectedTab = 0;
   bool _showTracking = false;
+  bool _showReport = false;
   bool _showAnnouncements = false;
   bool _showPayroll = false;
 
@@ -54,7 +56,17 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   }
 
   void _openLocationTracking() {
-    setState(() => _showTracking = true);
+    setState(() {
+      _showTracking = true;
+      _showReport = false;
+    });
+  }
+
+  void _openReport() {
+    setState(() {
+      _showTracking = false;
+      _showReport = true;
+    });
   }
 
   void _openAnnouncements() {
@@ -150,7 +162,11 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
         bottom: false,
-        child: _showTracking
+        child: _showReport
+            ? AttendanceReportPage(
+                onBack: () => setState(() => _showReport = false),
+              )
+            : _showTracking
             ? LocationTrackingPage(
                 isSuperAdmin: data.isSuperAdmin,
                 onBack: () => setState(() => _showTracking = false),
@@ -439,11 +455,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
           _muted,
           onTap: _openEmployeeDocuments,
         ),
-      const _MenuItem(
+      _MenuItem(
         'Laporan',
         Icons.assessment_outlined,
-        Color(0xFFFEFCE8),
-        Color(0xFFCA8A04),
+        const Color(0xFFFEFCE8),
+        const Color(0xFFCA8A04),
+        onTap: _openReport,
       ),
       const _MenuItem('Lainnya', Icons.grid_view, Color(0xFFF1F5F9), _muted),
     ];
@@ -620,6 +637,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                   onTap: () {
                     setState(() {
                       _showTracking = false;
+                      _showReport = false;
                       _showAnnouncements = false;
                       _showPayroll = false;
                       _selectedTab = index;
