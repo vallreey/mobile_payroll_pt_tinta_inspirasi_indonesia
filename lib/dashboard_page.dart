@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dashboard_data.dart';
+import 'employee_management_page.dart';
 
 class DashboardHomePage extends StatefulWidget {
   const DashboardHomePage({super.key});
@@ -126,7 +127,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                   children: [
                     _buildAttendanceCard(data),
                     const SizedBox(height: 20),
-                    _buildQuickMenu(),
+                    _buildQuickMenu(data),
                     const SizedBox(height: 24),
                     _buildSectionHeading('Ringkasan Bulan Ini'),
                     const SizedBox(height: 12),
@@ -140,7 +141,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
           ],
         ),
       ),
-      bottomNavigationBar: _buildBottomNavigation(),
+      bottomNavigationBar: _buildBottomNavigation(data),
     );
   }
 
@@ -326,46 +327,59 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     );
   }
 
-  Widget _buildQuickMenu() {
-    const items = [
-      _MenuItem('Absensi', Icons.schedule, Color(0xFFEFF6FF), _blue),
-      _MenuItem(
+  Widget _buildQuickMenu(DashboardData data) {
+    final items = [
+      const _MenuItem('Absensi', Icons.schedule, Color(0xFFEFF6FF), _blue),
+      const _MenuItem(
         'Tracking Lokasi',
         Icons.near_me,
         Color(0xFFDCFCE7),
         Color(0xFF12883E),
       ),
-      _MenuItem(
+      const _MenuItem(
         'Penggajian',
         Icons.payments_outlined,
         Color(0xFFF3E8FF),
         Color(0xFF7E22CE),
       ),
-      _MenuItem(
+      const _MenuItem(
         'Izin & Cuti',
         Icons.event_busy_outlined,
         Color(0xFFFFF7ED),
         Color(0xFFEA580C),
       ),
-      _MenuItem(
+      const _MenuItem(
         'Pengajuan',
         Icons.description_outlined,
         Color(0xFFECFEFF),
         Color(0xFF0891B2),
       ),
-      _MenuItem(
-        'Karyawan',
-        Icons.groups_outlined,
-        Color(0xFFFFF1F2),
-        Color(0xFFE11D48),
-      ),
-      _MenuItem(
+      if (data.isSuperAdmin)
+        _MenuItem(
+          'Karyawan',
+          Icons.groups_outlined,
+          const Color(0xFFFFF1F2),
+          const Color(0xFFE11D48),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (context) => const EmployeeManagementPage(),
+            ),
+          ),
+        )
+      else
+        const _MenuItem(
+          'Profil',
+          Icons.person_outline,
+          Color(0xFFF1F5F9),
+          _muted,
+        ),
+      const _MenuItem(
         'Laporan',
         Icons.assessment_outlined,
         Color(0xFFFEFCE8),
         Color(0xFFCA8A04),
       ),
-      _MenuItem('Lainnya', Icons.grid_view, Color(0xFFF1F5F9), _muted),
+      const _MenuItem('Lainnya', Icons.grid_view, Color(0xFFF1F5F9), _muted),
     ];
 
     return _card(
@@ -503,13 +517,18 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     );
   }
 
-  Widget _buildBottomNavigation() {
-    const tabs = [
-      _NavItem('Beranda', Icons.home_filled),
-      _NavItem('Absensi', Icons.schedule),
-      _NavItem('Pengajuan', Icons.description_outlined),
-      _NavItem('User Manage', Icons.manage_accounts_outlined),
-      _NavItem('Profil', Icons.person_outline),
+  Widget _buildBottomNavigation(DashboardData data) {
+    final tabs = [
+      const _NavItem('Beranda', Icons.home_filled),
+      const _NavItem('Absensi', Icons.schedule),
+      const _NavItem('Pengajuan', Icons.description_outlined),
+      _NavItem(
+        data.isSuperAdmin ? 'Karyawan' : 'Notifikasi',
+        data.isSuperAdmin
+            ? Icons.manage_accounts_outlined
+            : Icons.notifications_none,
+      ),
+      const _NavItem('Profil', Icons.person_outline),
     ];
 
     return SafeArea(
@@ -525,7 +544,16 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             for (var index = 0; index < tabs.length; index++)
               Expanded(
                 child: InkWell(
-                  onTap: () => setState(() => _selectedTab = index),
+                  onTap: () {
+                    setState(() => _selectedTab = index);
+                    if (index == 3 && data.isSuperAdmin) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (context) => const EmployeeManagementPage(),
+                        ),
+                      );
+                    }
+                  },
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
@@ -673,12 +701,19 @@ class _AttendanceTime extends StatelessWidget {
 }
 
 class _MenuItem {
-  const _MenuItem(this.label, this.icon, this.background, this.foreground);
+  const _MenuItem(
+    this.label,
+    this.icon,
+    this.background,
+    this.foreground, {
+    this.onTap,
+  });
 
   final String label;
   final IconData icon;
   final Color background;
   final Color foreground;
+  final VoidCallback? onTap;
 }
 
 class _QuickMenuTile extends StatelessWidget {
@@ -688,30 +723,34 @@ class _QuickMenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: item.background,
-            borderRadius: BorderRadius.circular(12),
+    return InkWell(
+      onTap: item.onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: item.background,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(item.icon, color: item.foreground, size: 22),
           ),
-          child: Icon(item.icon, color: item.foreground, size: 22),
-        ),
-        const SizedBox(height: 7),
-        Text(
-          item.label,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Color(0xFF334155),
-            fontSize: 10,
-            height: 1.2,
+          const SizedBox(height: 7),
+          Text(
+            item.label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFF334155),
+              fontSize: 10,
+              height: 1.2,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
