@@ -82,7 +82,10 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
         }
         return Column(
           children: [
-            _buildHeader(settingsEnabled: snapshot.hasData),
+            _buildHeader(
+              settingsEnabled:
+                  snapshot.hasData && snapshot.data!.rulesConfigured,
+            ),
             Expanded(
               child: snapshot.hasError
                   ? _buildError(snapshot.error!)
@@ -157,15 +160,24 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          _buildPeriodSelector(),
+          if (!data.rulesConfigured) ...[
+            _buildRulesMigrationNotice(),
+            const SizedBox(height: 12),
+          ],
+          if (data.rulesConfigured)
+            _buildPeriodSelector()
+          else
+            _buildPreviewPeriod(),
           const SizedBox(height: 12),
           _buildSummaryCards(data, month),
           const SizedBox(height: 16),
           _buildPayrollBanner(data),
           const SizedBox(height: 8),
-          const Text(
-            'Estimasi berdasarkan gaji pokok saat ini dan data absensi. Kalender libur serta riwayat perubahan gaji belum tersedia.',
-            style: TextStyle(color: _muted, fontSize: 10),
+          Text(
+            data.rulesConfigured
+                ? 'Estimasi berdasarkan gaji pokok saat ini dan data absensi. Kalender libur serta riwayat perubahan gaji belum tersedia.'
+                : 'Preview hanya menampilkan gaji pokok dari data karyawan; aturan dan absensi belum dihitung.',
+            style: const TextStyle(color: _muted, fontSize: 10),
           ),
           const SizedBox(height: 22),
           const Text(
@@ -185,10 +197,39 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
             for (final result in employees) ...[
               _PayrollEmployeeTile(
                 result: result,
+                preview: !data.rulesConfigured,
                 onTap: () => _showPayrollDetail(result, data),
               ),
               const SizedBox(height: 10),
             ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRulesMigrationNotice() {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7E6),
+        border: Border.all(color: const Color(0xFFF3D18A)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: Color(0xFF9A6700), size: 19),
+          SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              'Mode preview: tabel atau konfigurasi aturan payroll belum tersedia. Daftar dan total gaji pokok tetap dimuat; perhitungan lengkap dan pengaturan aturan akan aktif setelah migration dijalankan.',
+              style: TextStyle(
+                color: Color(0xFF754F00),
+                fontSize: 11,
+                height: 1.4,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -234,12 +275,37 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
     );
   }
 
+  Widget _buildPreviewPeriod() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: _border),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.calendar_month_outlined, color: _muted, size: 18),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Periode belum dihitung — aturan cutoff belum tersedia',
+              style: TextStyle(color: _muted, fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSummaryCards(PayrollData data, String month) {
     final cards = [
       _PayrollSummary(
-        label: 'Total Payroll',
+        label: data.rulesConfigured ? 'Total Payroll' : 'Total Gaji Pokok',
         value: _formatCurrency(data.monthlyPayroll),
-        helper: 'Estimasi gaji bersih · $month',
+        helper: data.rulesConfigured
+            ? 'Estimasi gaji bersih · $month'
+            : 'Mode preview · $month',
         icon: Icons.payments_outlined,
         color: const Color(0xFF1554B8),
         background: const Color(0xFFEAF1FF),
@@ -260,25 +326,38 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
         color: const Color(0xFFD97706),
         background: const Color(0xFFFFF3DF),
       ),
-      _PayrollSummary(
-        label: 'Total Potongan',
-        value: _formatCurrency(data.totalDeductions),
-        helper: 'Periode terpilih',
-        icon: Icons.remove_circle_outline,
-        color: const Color(0xFFB42318),
-        background: const Color(0xFFFEECEB),
-      ),
+      if (data.rulesConfigured)
+        _PayrollSummary(
+          label: 'Total Potongan',
+          value: _formatCurrency(data.totalDeductions),
+          helper: 'Periode terpilih',
+          icon: Icons.remove_circle_outline,
+          color: const Color(0xFFB42318),
+          background: const Color(0xFFFEECEB),
+        ),
     ];
 
-    return SizedBox(
-      height: 145,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: cards.length,
-        separatorBuilder: (context, index) => const SizedBox(width: 12),
-        itemBuilder: (context, index) =>
-            _PayrollSummaryCard(summary: cards[index]),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = constraints.maxWidth * 0.45 < 184
+            ? 184.0
+            : constraints.maxWidth * 0.45;
+        return SizedBox(
+          height: 145,
+          child: ListView.separated(
+            key: const PageStorageKey<String>('payroll-summary-cards'),
+            primary: false,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            scrollDirection: Axis.horizontal,
+            itemCount: cards.length,
+            separatorBuilder: (context, index) => const SizedBox(width: 12),
+            itemBuilder: (context, index) =>
+                _PayrollSummaryCard(summary: cards[index], width: cardWidth),
+          ),
+        );
+      },
     );
   }
 
@@ -313,14 +392,18 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Periode ${_dateLabel(data.period.start)} – '
-                '${_dateLabel(data.period.end)}',
+                data.rulesConfigured
+                    ? 'Periode ${_dateLabel(data.period.start)} – '
+                          '${_dateLabel(data.period.end)}'
+                    : 'Mode preview · periode belum ditentukan',
                 style: const TextStyle(color: Color(0xFFDCE8FF), fontSize: 12),
               ),
               const SizedBox(height: 18),
-              const Text(
-                'ESTIMASI GAJI BERSIH',
-                style: TextStyle(
+              Text(
+                data.rulesConfigured
+                    ? 'ESTIMASI GAJI BERSIH'
+                    : 'PREVIEW GAJI POKOK',
+                style: const TextStyle(
                   color: Color(0xFFDCE8FF),
                   fontSize: 9,
                   letterSpacing: 0.4,
@@ -440,6 +523,39 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
 
   void _showPayrollDetail(PayrollResult result, PayrollData data) {
     final employee = result.employee;
+    if (!data.rulesConfigured) {
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(employee.name),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Mode preview — belum ada perhitungan payroll.',
+                style: TextStyle(color: _muted, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              _detailLine('Gaji pokok saat ini', employee.baseSalary ?? 0),
+              const SizedBox(height: 8),
+              const Text(
+                'Potongan, uang makan, tunjangan, dan absensi baru dihitung setelah migration aturan payroll tersedia.',
+                style: TextStyle(color: _muted, fontSize: 11),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Tutup'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -621,14 +737,15 @@ class _PayrollSummary {
 }
 
 class _PayrollSummaryCard extends StatelessWidget {
-  const _PayrollSummaryCard({required this.summary});
+  const _PayrollSummaryCard({required this.summary, required this.width});
 
   final _PayrollSummary summary;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 184,
+      width: width,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -691,9 +808,14 @@ class _PayrollSummaryCard extends StatelessWidget {
 }
 
 class _PayrollEmployeeTile extends StatelessWidget {
-  const _PayrollEmployeeTile({required this.result, required this.onTap});
+  const _PayrollEmployeeTile({
+    required this.result,
+    required this.preview,
+    required this.onTap,
+  });
 
   final PayrollResult result;
+  final bool preview;
   final VoidCallback onTap;
 
   @override
@@ -775,7 +897,9 @@ class _PayrollEmployeeTile extends StatelessWidget {
                     const SizedBox(height: 5),
                     Text(
                       employee.hasSalary
-                          ? 'Bersih ${_formatCurrency(result.net)}'
+                          ? preview
+                                ? 'Pokok ${_formatCurrency(employee.baseSalary!)}'
+                                : 'Bersih ${_formatCurrency(result.net)}'
                           : 'Gaji pokok belum diatur',
                       style: const TextStyle(
                         color: _PayrollManagementPageState._ink,

@@ -8,12 +8,14 @@ class PayrollData {
     required this.settings,
     required this.period,
     required this.results,
+    required this.rulesConfigured,
   });
 
   final List<PayrollEmployee> employees;
   final PayrollSettings settings;
   final PayrollPeriod period;
   final List<PayrollResult> results;
+  final bool rulesConfigured;
 
   List<PayrollEmployee> get activeEmployees =>
       employees.where((employee) => employee.isActive).toList(growable: false);
@@ -56,20 +58,31 @@ class PayrollData {
       throw StateError('Halaman penggajian hanya dapat diakses superadmin.');
     }
 
-    final settingsRow = await client
-        .from('tbl_aturan_penggajian')
-        .select('konfigurasi')
-        .eq('id', 1)
-        .maybeSingle();
-    if (settingsRow == null || settingsRow['konfigurasi'] is! Map) {
-      throw StateError(
-        'Aturan penggajian belum tersedia. Jalankan migration Supabase '
-        'terbaru, lalu muat ulang halaman.',
-      );
+    PayrollSettings settings;
+    var rulesConfigured = true;
+    try {
+      final settingsRow = await client
+          .from('tbl_aturan_penggajian')
+          .select('konfigurasi')
+          .eq('id', 1)
+          .maybeSingle();
+      if (settingsRow == null) {
+        rulesConfigured = false;
+        settings = PayrollSettings.defaults;
+      } else if (settingsRow['konfigurasi'] is Map) {
+        settings = PayrollSettings.fromJson(
+          Map<String, dynamic>.from(settingsRow['konfigurasi'] as Map),
+        );
+      } else {
+        throw const FormatException(
+          'Konfigurasi aturan penggajian tidak valid.',
+        );
+      }
+    } on PostgrestException catch (error) {
+      if (!isMissingRulesSchemaError(error)) rethrow;
+      rulesConfigured = false;
+      settings = PayrollSettings.defaults;
     }
-    final settings = PayrollSettings.fromJson(
-      Map<String, dynamic>.from(settingsRow['konfigurasi'] as Map),
-    );
     _validateSettings(settings);
 
     final period = PayrollPeriod.forMonth(month, settings.cutoffDay);
@@ -107,7 +120,7 @@ class PayrollData {
 
     final employeeIds = employees.map((employee) => employee.id).toList();
     final List<Map<String, dynamic>> attendanceRows;
-    if (employeeIds.isEmpty) {
+    if (employeeIds.isEmpty || !rulesConfigured) {
       attendanceRows = const [];
     } else {
       attendanceRows = await client
@@ -161,7 +174,20 @@ class PayrollData {
       settings: settings,
       period: period,
       results: results,
+      rulesConfigured: rulesConfigured,
     );
+  }
+
+  static bool isMissingRulesSchemaError(PostgrestException error) {
+    final message = '${error.message} ${error.details}'.toLowerCase();
+    final mentionsRulesTable = message.contains('tbl_aturan_penggajian');
+    return error.code == 'PGRST205' ||
+        error.code == '42P01' ||
+        (mentionsRulesTable &&
+            (error.code == '404' ||
+                error.code == '42703' ||
+                message.contains('pgrst205') ||
+                message.contains('could not find the table')));
   }
 
   static void _validateSettings(PayrollSettings settings) {
