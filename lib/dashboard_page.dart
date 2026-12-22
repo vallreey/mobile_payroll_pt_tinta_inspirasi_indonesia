@@ -7,6 +7,7 @@ import 'profile_page.dart';
 import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
 import 'location_tracking_page.dart';
+import 'notification_page.dart';
 import 'payroll_page.dart';
 import 'report_page.dart';
 
@@ -28,6 +29,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   bool _showTracking = false;
   bool _showReport = false;
   bool _showAnnouncements = false;
+  bool _showNotifications = false;
   bool _showPayroll = false;
 
   @override
@@ -73,6 +75,17 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     setState(() {
       _showTracking = false;
       _showAnnouncements = true;
+      _showNotifications = false;
+    });
+  }
+
+  void _openNotifications() {
+    setState(() {
+      _showTracking = false;
+      _showReport = false;
+      _showAnnouncements = false;
+      _showPayroll = false;
+      _showNotifications = true;
     });
   }
 
@@ -171,6 +184,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                 isSuperAdmin: data.isSuperAdmin,
                 onBack: () => setState(() => _showTracking = false),
               )
+            : _showNotifications
+            ? NotificationsPage(
+                notifications: data.pendingAttendanceApprovals,
+                isSuperAdmin: data.isSuperAdmin,
+                onClose: () => setState(() => _showNotifications = false),
+              )
             : _showAnnouncements
             ? AnnouncementPage(
                 isSuperAdmin: data.isSuperAdmin,
@@ -189,9 +208,9 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             : !data.isSuperAdmin && _selectedTab == 4
             ? const EmployeeDocumentsPage()
             : !data.isSuperAdmin && _selectedTab == 3
-            ? AnnouncementPage(
+            ? NotificationsPage(
+                notifications: data.pendingAttendanceApprovals,
                 isSuperAdmin: false,
-                onBack: () => setState(() => _selectedTab = 0),
               )
             : Column(
                 children: [
@@ -300,8 +319,8 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ),
           ),
           IconButton(
-            tooltip: 'Pengumuman',
-            onPressed: _openAnnouncements,
+            tooltip: 'Notifikasi',
+            onPressed: _openNotifications,
             icon: const Icon(Icons.notifications_none, color: _navy),
           ),
         ],
@@ -639,6 +658,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                       _showTracking = false;
                       _showReport = false;
                       _showAnnouncements = false;
+                      _showNotifications = false;
                       _showPayroll = false;
                       _selectedTab = index;
                     });
@@ -652,7 +672,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                         Icon(
                           tabs[index].icon,
                           size: 21,
-                          color: !_showAnnouncements && _selectedTab == index
+                          color:
+                              !_showAnnouncements &&
+                                  !_showNotifications &&
+                                  _selectedTab == index
                               ? _blue
                               : _muted,
                         ),
@@ -663,7 +686,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 9,
-                            color: !_showAnnouncements && _selectedTab == index
+                            color:
+                                !_showAnnouncements &&
+                                    !_showNotifications &&
+                                    _selectedTab == index
                                 ? _blue
                                 : _muted,
                           ),
