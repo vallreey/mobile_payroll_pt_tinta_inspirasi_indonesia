@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dashboard_data.dart';
+import 'profile_page.dart';
 import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
 import 'location_tracking_page.dart';
@@ -58,6 +59,17 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_selectedTab == 4) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8FAFC),
+        body: SafeArea(
+          bottom: false,
+          child: ProfilePage(onSignOut: _signOut),
+        ),
+        bottomNavigationBar: _buildBottomNavigation(),
+      );
+    }
+
     return FutureBuilder<DashboardData>(
       future: _dashboard,
       builder: (context, snapshot) {

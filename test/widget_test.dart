@@ -1,8 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/login_page.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/main.dart';
+import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/profile_data.dart';
+import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/profile_page.dart';
+import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/security_page.dart';
 
 void main() {
   testWidgets('Login page shows company identity and authentication fields', (
@@ -58,5 +64,149 @@ void main() {
     expect(find.text('Ringkasan Hari Ini'), findsOneWidget);
     expect(find.text('Aktivitas Terbaru'), findsOneWidget);
     expect(find.text('Beranda'), findsOneWidget);
+  });
+
+  testWidgets('Profile page renders account, employee info, and saves edits', (
+    WidgetTester tester,
+  ) async {
+    const sampleProfile = ProfileData(
+      userId: 1,
+      username: 'superadmin',
+      email: 'superadmin@tintainspirasi.co.id',
+      role: 'super_admin',
+      accountStatus: 'aktif',
+      employeeId: 10,
+      nik: 'TII-2025-001',
+      fullName: 'Adhi Puspito',
+      jobTitle: 'Administrator',
+      departmentName: 'Operasional',
+      joinDate: '2024-01-10',
+      phone: '081234567890',
+      address: 'Purwokerto',
+      gender: 'L',
+      birthDate: '1998-05-12',
+      employmentStatus: 'tetap',
+      leaveBalance: 9,
+      annualLeaveQuota: 12,
+      bankName: 'BCA',
+      bankAccountNumber: '1234567890',
+      bankAccountHolder: 'Adhi Puspito',
+    );
+
+    String? savedUsername;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfilePage(
+            initialProfile: sampleProfile,
+            onSaveProfile:
+                ({
+                  required original,
+                  required username,
+                  required email,
+                  fullName,
+                  phone,
+                  address,
+                  gender,
+                  birthDate,
+                }) async {
+                  savedUsername = username;
+                  return ProfileSaveResult(
+                    profile: original.copyWith(
+                      username: username,
+                      email: email,
+                      fullName: fullName,
+                      phone: phone,
+                      address: address,
+                      gender: gender,
+                      birthDate: birthDate,
+                    ),
+                  );
+                },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profil Akun'), findsOneWidget);
+    expect(find.text('Informasi Akun'), findsOneWidget);
+    expect(find.text('Super Admin'), findsOneWidget);
+    expect(find.text('Aktif'), findsWidgets);
+    expect(find.text('Data Pribadi'), findsOneWidget);
+    expect(find.text('Informasi Kepegawaian'), findsOneWidget);
+    expect(find.text('Rekening Penggajian'), findsOneWidget);
+    expect(find.text('TII-2025-001'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('profile-username')),
+      'adminbaru',
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.byKey(const Key('profile-save')));
+    await tester.tap(find.byKey(const Key('profile-save')));
+    await tester.pumpAndSettle();
+
+    expect(savedUsername, 'adminbaru');
+    expect(find.text('Perubahan profil berhasil disimpan.'), findsOneWidget);
+  });
+
+  testWidgets('Security page validates and submits password change', (
+    WidgetTester tester,
+  ) async {
+    String? submittedNewPassword;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityPage(
+          onUpdatePassword:
+              ({required currentPassword, required newPassword}) async {
+                submittedNewPassword = newPassword;
+              },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Keamanan Akun'), findsOneWidget);
+    expect(find.text('Ubah Password'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('current-password')),
+      'OldPass123!',
+    );
+    await tester.enterText(find.byKey(const Key('new-password')), 'short');
+    await tester.enterText(find.byKey(const Key('confirm-password')), 'diff');
+    await tester.ensureVisible(find.byKey(const Key('submit-password')));
+    await tester.tap(find.byKey(const Key('submit-password')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Password baru minimal 8 karakter.'), findsOneWidget);
+    expect(find.text('Konfirmasi password tidak sesuai.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('new-password')),
+      'NewPass123!',
+    );
+    await tester.enterText(
+      find.byKey(const Key('confirm-password')),
+      'NewPass123!',
+    );
+    await tester.tap(find.byKey(const Key('submit-password')));
+    await tester.pumpAndSettle();
+
+    expect(submittedNewPassword, 'NewPass123!');
+  });
+
+  test('cropToSquareJpeg crops non-square image into 1:1 JPEG', () {
+    final rect = img.Image(width: 800, height: 400);
+    final rawBytes = Uint8List.fromList(img.encodePng(rect));
+
+    final croppedBytes = ProfileData.cropToSquareJpeg(rawBytes, maxSize: 256);
+    final decoded = img.decodeJpg(croppedBytes);
+
+    expect(decoded, isNotNull);
+    expect(decoded!.width, 256);
+    expect(decoded.height, 256);
   });
 }
