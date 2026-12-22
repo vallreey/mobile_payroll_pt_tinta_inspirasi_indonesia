@@ -182,18 +182,18 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                   _buildHeader(data, greeting),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _buildAttendanceCard(data),
                           const SizedBox(height: 20),
                           _buildQuickMenu(data),
-                          const SizedBox(height: 24),
-                          _buildSectionHeading('Ringkasan Bulan Ini'),
-                          const SizedBox(height: 12),
-                          _buildSummary(data),
                           const SizedBox(height: 20),
+                          _buildSectionHeading('Ringkasan Bulan Ini'),
+                          const SizedBox(height: 8),
+                          _buildSummary(data),
+                          const SizedBox(height: 12),
                           _buildRecentActivity(data.recentAttendance),
                         ],
                       ),
@@ -267,7 +267,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: _navy,
-                    fontSize: 16,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -306,7 +306,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: _blue.withValues(alpha: 0.8)),
+        border: Border.all(color: _border),
         borderRadius: BorderRadius.circular(13),
         boxShadow: [
           BoxShadow(
@@ -317,129 +317,74 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 10, 9),
-        child: Column(
-          children: [
-            Row(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(13, 11, 13, 10),
+            child: Column(
               children: [
-                const Expanded(
-                  child: Text(
-                    'Absensi Hari Ini',
-                    style: TextStyle(color: _muted, fontSize: 9),
-                  ),
-                ),
-                _StatusBadge(label: status.$1, color: status.$2),
-              ],
-            ),
-            const SizedBox(height: 7),
-            Row(
-              children: [
-                Expanded(
-                  child: _AttendanceTime(
-                    icon: Icons.schedule,
-                    label: data.isSuperAdmin ? 'Sudah absen' : 'Check-in',
-                    time: data.isSuperAdmin
-                        ? data.todayPresentCount.toString()
-                        : attendance?.checkIn ?? '—',
-                    color: _blue,
-                  ),
-                ),
-                Container(width: 1, height: 52, color: _border),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: _AttendanceTime(
-                    icon: Icons.login,
-                    label: data.isSuperAdmin ? 'Belum absen' : 'Check-out',
-                    time: data.isSuperAdmin
-                        ? data.notCheckedInCount.toString()
-                        : attendance?.checkOut ?? '—',
-                    color: _muted,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            Row(
-              children: [
-                const Icon(Icons.location_on_outlined, color: _blue, size: 15),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    data.isSuperAdmin
-                        ? '${data.activeEmployeeCount} karyawan aktif'
-                        : attendance?.location ?? 'Belum ada absensi hari ini',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: _navy, fontSize: 9),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => _showAttendanceDetails(data),
-                  style: TextButton.styleFrom(
-                    minimumSize: Size.zero,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 4,
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Absensi Hari Ini',
+                        style: TextStyle(color: _muted, fontSize: 10),
+                      ),
                     ),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    backgroundColor: const Color(0xFFEEF3FF),
-                    foregroundColor: _blue,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(7),
+                    _StatusBadge(label: status.$1, color: status.$2),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _AttendanceTime(
+                        icon: Icons.schedule,
+                        label: data.isSuperAdmin ? 'Sudah absen' : 'Check-in',
+                        time: data.isSuperAdmin
+                            ? data.todayPresentCount.toString()
+                            : attendance?.checkIn ?? '—',
+                        color: _blue,
+                      ),
                     ),
-                  ),
-                  child: const Row(
-                    children: [
-                      Text('Lihat Detail', style: TextStyle(fontSize: 8)),
-                      SizedBox(width: 3),
-                      Icon(Icons.chevron_right, size: 14),
-                    ],
-                  ),
+                    Container(width: 1, height: 48, color: _border),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: _AttendanceTime(
+                        icon: Icons.login,
+                        label: data.isSuperAdmin ? 'Belum absen' : 'Check-out',
+                        time: data.isSuperAdmin
+                            ? data.notCheckedInCount.toString()
+                            : attendance?.checkOut ?? '—',
+                        color: _muted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on_outlined,
+                      color: _blue,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        data.isSuperAdmin
+                            ? '${data.activeEmployeeCount} karyawan aktif'
+                            : attendance?.location ??
+                                  'Belum ada absensi hari ini',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: _muted, fontSize: 10),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showAttendanceDetails(DashboardData data) {
-    final attendance = data.todayAttendance;
-    final status = data.isSuperAdmin
-        ? (data.todayPresentCount == 0
-              ? 'Belum ada absensi'
-              : '${data.todayPresentCount} hadir')
-        : _attendanceStatus(attendance?.status).$1;
-
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Detail Absensi Hari Ini'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: data.isSuperAdmin
-              ? [
-                  Text('Status: $status'),
-                  const SizedBox(height: 8),
-                  Text('Sudah absen: ${data.todayPresentCount}'),
-                  Text('Belum absen: ${data.notCheckedInCount}'),
-                  Text('Karyawan aktif: ${data.activeEmployeeCount}'),
-                ]
-              : [
-                  Text('Status: $status'),
-                  const SizedBox(height: 8),
-                  Text('Check-in: ${attendance?.checkIn ?? '—'}'),
-                  Text('Check-out: ${attendance?.checkOut ?? '—'}'),
-                  Text('Lokasi: ${attendance?.location ?? '—'}'),
-                ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Tutup'),
           ),
         ],
       ),
@@ -522,7 +467,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 4,
-              mainAxisExtent: 82,
+              mainAxisExtent: 78,
             ),
             itemBuilder: (context, index) => _QuickMenuTile(item: items[index]),
           ),
@@ -539,12 +484,20 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             title,
             style: const TextStyle(
               color: _navy,
-              fontSize: 16,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
           ),
         ),
-        TextButton(onPressed: _reload, child: const Text('Muat ulang')),
+        TextButton(
+          onPressed: _reload,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: const Text('Muat ulang', style: TextStyle(fontSize: 10)),
+        ),
       ],
     );
   }
@@ -589,17 +542,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ),
     ];
 
-    return GridView.builder(
-      itemCount: items.length,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        mainAxisExtent: 126,
-      ),
-      itemBuilder: (context, index) => _SummaryCard(item: items[index]),
+    return Row(
+      children: [
+        for (var index = 0; index < items.length; index++) ...[
+          if (index > 0) const SizedBox(width: 7),
+          Expanded(child: _SummaryCard(item: items[index])),
+        ],
+      ],
     );
   }
 
@@ -757,7 +706,7 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
@@ -766,7 +715,7 @@ class _StatusBadge extends StatelessWidget {
         label,
         style: TextStyle(
           color: color,
-          fontSize: 8,
+          fontSize: 11,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -792,40 +741,34 @@ class _AttendanceTime extends StatelessWidget {
     return Row(
       children: [
         Container(
-          width: 34,
-          height: 34,
+          width: 38,
+          height: 38,
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.1),
-            shape: BoxShape.circle,
+            borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, color: color, size: 18),
+          child: Icon(icon, color: color, size: 20),
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                time,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              time,
+              style: TextStyle(
+                color: color,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
               ),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _DashboardHomePageState._muted,
-                  fontSize: 9,
-                ),
+            ),
+            Text(
+              label,
+              style: const TextStyle(
+                color: _DashboardHomePageState._muted,
+                fontSize: 11,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );

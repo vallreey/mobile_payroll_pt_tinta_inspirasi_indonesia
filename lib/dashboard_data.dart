@@ -14,6 +14,7 @@ class DashboardData {
     required this.todayPresentCount,
     required this.todayAttendance,
     required this.recentAttendance,
+    required this.pendingAttendanceApprovals,
   });
 
   final String name;
@@ -28,6 +29,7 @@ class DashboardData {
   final int todayPresentCount;
   final AttendanceRecord? todayAttendance;
   final List<AttendanceRecord> recentAttendance;
+  final List<AttendanceRecord> pendingAttendanceApprovals;
 
   int get notCheckedInCount {
     final remaining = activeEmployeeCount - todayPresentCount;
@@ -158,6 +160,30 @@ class DashboardData {
           .limit(3);
     }
 
+    final List<Map<String, dynamic>> pendingAttendanceRows;
+    if (isSuperAdmin) {
+      pendingAttendanceRows = await client
+          .from('tbl_absensi')
+          .select('id_karyawan,tanggal,jam_masuk,jam_keluar,nama_lokasi,status')
+          .eq('status_persetujuan', 'pending')
+          .gte('tanggal', startOfMonth)
+          .lte('tanggal', today)
+          .order('tanggal', ascending: false)
+          .order('jam_masuk', ascending: false)
+          .limit(50);
+    } else {
+      pendingAttendanceRows = await client
+          .from('tbl_absensi')
+          .select('id_karyawan,tanggal,jam_masuk,jam_keluar,nama_lokasi,status')
+          .eq('id_karyawan', employeeId!)
+          .eq('status_persetujuan', 'pending')
+          .gte('tanggal', startOfMonth)
+          .lte('tanggal', today)
+          .order('tanggal', ascending: false)
+          .order('jam_masuk', ascending: false)
+          .limit(50);
+    }
+
     final List<Map<String, dynamic>> todayRows;
     if (isSuperAdmin) {
       todayRows = await client
@@ -213,6 +239,14 @@ class DashboardData {
       }).length,
       todayAttendance: todayAttendance,
       recentAttendance: recentAttendance,
+      pendingAttendanceApprovals: pendingAttendanceRows
+          .map(
+            (row) => AttendanceRecord.fromMap(
+              row,
+              employeeName: employeeNames[_intValue(row['id_karyawan'])],
+            ),
+          )
+          .toList(growable: false),
     );
   }
 
