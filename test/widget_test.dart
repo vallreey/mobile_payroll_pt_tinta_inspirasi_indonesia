@@ -6,6 +6,8 @@ import 'package:image/image.dart' as img;
 
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/login_page.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/main.dart';
+import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/dashboard_data.dart';
+import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/notification_page.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/profile_data.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/profile_page.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/security_page.dart';
@@ -64,6 +66,45 @@ void main() {
     expect(find.text('Ringkasan Hari Ini'), findsOneWidget);
     expect(find.text('Aktivitas Terbaru'), findsOneWidget);
     expect(find.text('Beranda'), findsOneWidget);
+  });
+
+  testWidgets('Notifications can expand to show all pending attendance', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final notifications = List.generate(
+      6,
+      (index) => AttendanceRecord(
+        date: '2026-12-22',
+        checkIn: '08:00',
+        checkOut: null,
+        location: null,
+        status: 'hadir',
+        employeeName: 'Karyawan ${index + 1}',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NotificationsPage(
+          notifications: notifications,
+          isSuperAdmin: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Karyawan 5 check-in pukul 08:00.'), findsOneWidget);
+    expect(find.text('Karyawan 6 check-in pukul 08:00.'), findsNothing);
+
+    await tester.tap(find.text('Tampilkan lebih banyak'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Karyawan 6 check-in pukul 08:00.'), findsOneWidget);
   });
 
   testWidgets('Profile page renders account, employee info, and saves edits', (
