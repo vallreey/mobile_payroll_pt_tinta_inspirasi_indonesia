@@ -6,6 +6,7 @@ import 'profile_page.dart';
 import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
 import 'location_tracking_page.dart';
+import 'notification_page.dart';
 
 class DashboardHomePage extends StatefulWidget {
   const DashboardHomePage({super.key});
@@ -44,6 +45,32 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   void _openLocationTracking() {
     setState(() => _showTracking = true);
+  }
+
+  void _showNotifications(
+    List<AttendanceRecord> notifications,
+    bool isSuperAdmin,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => FractionallySizedBox(
+        heightFactor: 0.82,
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          child: ColoredBox(
+            color: Colors.white,
+            child: NotificationsPage(
+              notifications: notifications,
+              isSuperAdmin: isSuperAdmin,
+              onClose: () => Navigator.of(sheetContext).pop(),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _signOut() async {
@@ -143,6 +170,11 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ? EmployeeManagementPage(
                 onBack: () => setState(() => _selectedTab = 0),
               )
+            : !data.isSuperAdmin && _selectedTab == 3
+            ? NotificationsPage(
+                notifications: data.pendingAttendanceApprovals,
+                isSuperAdmin: false,
+              )
             : !data.isSuperAdmin && _selectedTab == 4
             ? const EmployeeDocumentsPage()
             : Column(
@@ -238,6 +270,44 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: _muted, fontSize: 10),
                 ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Notifikasi',
+            onPressed: () => _showNotifications(
+              data.pendingAttendanceApprovals,
+              data.isSuperAdmin,
+            ),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_none, color: _navy),
+                if (data.pendingAttendanceApprovals.isNotEmpty)
+                  Positioned(
+                    top: -4,
+                    right: -5,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 16),
+                      height: 16,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFDC2626),
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        data.pendingAttendanceApprovals.length > 99
+                            ? '99+'
+                            : '${data.pendingAttendanceApprovals.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
