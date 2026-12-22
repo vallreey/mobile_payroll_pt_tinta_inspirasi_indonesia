@@ -1,30 +1,62 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/login_page.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('Login page shows company identity and authentication fields', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('PT. TINTA INSPIRASI INDONESIA'), findsOneWidget);
+    expect(find.text('Selamat Datang di Perusahaan'), findsOneWidget);
+    expect(find.byKey(const Key('login-email')), findsOneWidget);
+    expect(find.byKey(const Key('login-password')), findsOneWidget);
+    expect(find.text('Login dengan Google'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets(
+    'Password visibility can be toggled and empty login is validated',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: LoginPage()));
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+      final passwordInput = find.descendant(
+        of: find.byKey(const Key('login-password')),
+        matching: find.byType(EditableText),
+      );
+      var passwordField = tester.widget<EditableText>(passwordInput);
+      expect(passwordField.obscureText, isTrue);
+
+      await tester.tap(find.byTooltip('Tampilkan password'));
+      await tester.pump();
+
+      passwordField = tester.widget<EditableText>(passwordInput);
+      expect(passwordField.obscureText, isFalse);
+
+      await tester.ensureVisible(find.byKey(const Key('login-email')));
+      await tester.tap(find.byKey(const Key('login-email')));
+      await tester.tap(find.text('Login').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Email wajib diisi.'), findsOneWidget);
+      expect(find.text('Password wajib diisi.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Dashboard shows attendance, quick menu, and summary', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: DashboardPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Adhi Puspito 👋'), findsOneWidget);
+    expect(find.text('Absensi Hari Ini'), findsOneWidget);
+    expect(find.text('Menu Cepat'), findsOneWidget);
+    expect(find.text('Ringkasan Hari Ini'), findsOneWidget);
+    expect(find.text('Aktivitas Terbaru'), findsOneWidget);
+    expect(find.text('Beranda'), findsOneWidget);
   });
 }
