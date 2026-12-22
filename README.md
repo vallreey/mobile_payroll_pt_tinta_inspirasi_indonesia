@@ -1,17 +1,27 @@
-# payroll_pt_tinta_inspirasi_indonesia_mobile
+# Payroll PT Tinta Inspirasi Indonesia
 
-A new Flutter project.
+Flutter mobile application for payroll and attendance.
 
-## Getting Started
+## Supabase
 
-This project is a starting point for a Flutter application.
+The Supabase Flutter client is initialized before the application starts. Its
+project URL and publishable key are configured in `lib/supabase_config.dart`.
+Use the client elsewhere in the app with:
 
-A few resources to get you started if this is your first Flutter project:
+```dart
+final supabase = Supabase.instance.client;
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+The publishable key is intended for use in client applications. Never include a
+Supabase secret or `service_role` key in the app. Configure Row Level Security
+(RLS) policies for database tables and storage before exposing data to users.
+The login page uses Supabase email/password authentication and password reset.
+Self-registration and Google login are not enabled until their Supabase
+policies/providers are configured.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Run
+
+```sh
+flutter pub get
+flutter run
+```

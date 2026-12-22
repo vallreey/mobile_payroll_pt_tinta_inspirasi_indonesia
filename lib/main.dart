@@ -1,6 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main() {
+import 'login_page.dart';
+import 'supabase_config.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(
+    url: SupabaseConfig.url,
+    publishableKey: SupabaseConfig.publishableKey,
+  );
   runApp(const MyApp());
 }
 
@@ -18,7 +27,33 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1769E8)),
         fontFamily: 'Poppins',
       ),
-      home: const DashboardPage(),
+      home: const _AuthGate(),
+    );
+  }
+}
+
+class _AuthGate extends StatelessWidget {
+  const _AuthGate();
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = Supabase.instance.client.auth;
+    return StreamBuilder<bool>(
+      stream: auth.onAuthStateChange
+          .where(
+            (state) =>
+                state.event == AuthChangeEvent.signedIn ||
+                state.event == AuthChangeEvent.signedOut,
+          )
+          .map(
+            (state) =>
+                state.event == AuthChangeEvent.signedIn &&
+                state.session != null,
+          ),
+      initialData: false,
+      builder: (context, snapshot) => snapshot.data == true
+          ? const DashboardPage()
+          : const LoginPage(),
     );
   }
 }
