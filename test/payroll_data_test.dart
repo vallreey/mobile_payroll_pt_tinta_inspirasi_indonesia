@@ -188,6 +188,7 @@ void main() {
 
   test('saved payroll record uses persisted amounts and approval status', () {
     final record = PayrollSavedRecord.fromMap({
+      'id_penggajian': 25,
       'id_karyawan': 10,
       'gaji_pokok': 3000000,
       'tunjangan': 250000,
