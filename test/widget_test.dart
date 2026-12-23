@@ -170,6 +170,45 @@ void main() {
     expect(find.text('Coba lagi'), findsOneWidget);
   });
 
+  testWidgets('Employee can open payroll slips from notifications', (
+    WidgetTester tester,
+  ) async {
+    var openedPayroll = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NotificationsPage(
+            notifications: const [],
+            isSuperAdmin: false,
+            payrollNotifications: [
+              PayrollNotificationRecord(
+                title: 'Slip Gaji Desember 2026',
+                message: 'Slip gaji Anda telah diterbitkan.',
+                createdAt: DateTime(2026, 12, 23),
+                isRead: false,
+              ),
+            ],
+            onOpenPayroll: () => openedPayroll = true,
+            announcementData: Future.value(
+              AnnouncementData(
+                isSuperAdmin: false,
+                departments: const [],
+                items: const [],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Slip Gaji Desember 2026'), findsOneWidget);
+    expect(find.text('Slip gaji Anda telah diterbitkan.'), findsOneWidget);
+    await tester.tap(find.text('Slip Gaji Desember 2026'));
+
+    expect(openedPayroll, isTrue);
+  });
+
   testWidgets('Attendance notifications exclude announcements', (
     WidgetTester tester,
   ) async {

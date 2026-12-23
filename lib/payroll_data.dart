@@ -9,6 +9,7 @@ class PayrollData {
     required this.period,
     required this.results,
     required this.savedPayrolls,
+    this.requests = const [],
   });
 
   final List<PayrollEmployee> employees;
@@ -16,6 +17,7 @@ class PayrollData {
   final PayrollPeriod period;
   final List<PayrollResult> results;
   final Map<int, PayrollSavedRecord> savedPayrolls;
+  final List<PayrollRequestRecord> requests;
 
   List<PayrollEmployee> get activeEmployees =>
       employees.where((employee) => employee.isActive).toList(growable: false);
@@ -200,8 +202,10 @@ class PayrollData {
     final payrollRows = await client
         .from('tbl_penggajian')
         .select(
-          'id_karyawan,gaji_pokok,tunjangan,potongan_absensi,pph21,bpjs_tk,'
-          'bpjs_kes,gaji_bersih,component_details,status',
+          'id_penggajian,id_karyawan,gaji_pokok,tunjangan,potongan_absensi,'
+          'pph21,bpjs_tk,'
+          'bpjs_kes,gaji_bersih,component_details,status,tanggal_bayar,'
+          'slip_sent_at',
         )
         .eq('bulan', period.end.month)
         .eq('tahun', period.end.year);
@@ -210,6 +214,17 @@ class PayrollData {
       final savedRecord = PayrollSavedRecord.fromMap(row);
       savedPayrolls[savedRecord.employeeId] = savedRecord;
     }
+    final requestRows = await client
+        .from('tbl_pengajuan_penggajian')
+        .select(
+          'id_pengajuan_penggajian,id_karyawan,bulan,tahun,catatan,created_at',
+        )
+        .eq('status', 'pending')
+        .order('created_at', ascending: true)
+        .limit(100);
+    final requests = requestRows
+        .map(PayrollRequestRecord.fromMap)
+        .toList(growable: false);
 
     final results = employees
         .map(
@@ -229,6 +244,7 @@ class PayrollData {
       period: period,
       results: results,
       savedPayrolls: savedPayrolls,
+      requests: requests,
     );
   }
 
@@ -245,7 +261,7 @@ class PayrollData {
         .map((row) => _intValue(row['id_karyawan']))
         .whereType<int>()
         .toSet();
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = DateTime.now().toUtc();
     final rows = data.results
         .where(
           (result) =>
@@ -253,56 +269,10 @@ class PayrollData {
               result.employee.hasSalary &&
               !existingIds.contains(result.employee.id),
         )
-        .map((result) {
-          final earningComponents = result.earningComponents.fold<num>(
-            0,
-            (total, item) => total + item.amount,
-          );
-          final componentDeductions = result.deductionComponents.fold<num>(
-            0,
-            (total, item) => total + item.amount,
-          );
-          final mealAndBenefits = result.mealAllowance + earningComponents;
-          final attendanceDeductions =
-              result.absenceDeduction +
-              result.mealDeductions +
-              componentDeductions;
-          return {
-            'id_karyawan': result.employee.id,
-            'bulan': period.end.month,
-            'tahun': period.end.year,
-            'gaji_pokok': result.employee.baseSalary ?? 0,
-            'tunjangan': mealAndBenefits,
-            'potongan_absensi': attendanceDeductions,
-            'pph21': 0,
-            'bpjs_tk': 0,
-            'bpjs_kes': 0,
-            'gaji_bersih': result.net,
-            'component_details': {
-              'period_start': _dateKey(period.start),
-              'period_end': _dateKey(period.end),
-              'pph21_configured': false,
-              'bpjs_configured': false,
-              'meal_allowance': result.mealAllowance,
-              'meal_deductions': result.mealDeductions,
-              'absence_deduction': result.absenceDeduction,
-              'late_days': result.lateDays,
-              'missing_punch_days': result.missingPunchDays,
-              'half_day_days': result.halfDayDays,
-              'absence_days': result.absenceDays,
-              'approved_leave_days': result.approvedLeaveDays,
-              'earning_components': result.earningComponents
-                  .map((item) => {'name': item.name, 'amount': item.amount})
-                  .toList(growable: false),
-              'deduction_components': result.deductionComponents
-                  .map((item) => {'name': item.name, 'amount': item.amount})
-                  .toList(growable: false),
-            },
-            'status': 'pending_approval',
-            'created_at': now,
-            'updated_at': now,
-          };
-        })
+        .map(
+          (result) =>
+              _payrollRow(result, period, status: 'pending_approval', now: now),
+        )
         .toList(growable: false);
 
     if (rows.isEmpty) return 0;
@@ -317,7 +287,313 @@ class PayrollData {
     return insertedRows.length;
   }
 
-  static Future<void> _requireSuperAdminAccount() async {
+  static Future<int> approveManualPayrollRequest(int requestId) async {
+    final client = Supabase.instance.client;
+    final approverId = await _requireSuperAdminAccount();
+    final request = await client
+        .from('tbl_pengajuan_penggajian')
+        .select('id_pengajuan_penggajian,id_karyawan,bulan,tahun,status')
+        .eq('id_pengajuan_penggajian', requestId)
+        .maybeSingle();
+    if (request == null) {
+      throw StateError('Pengajuan gaji karyawan tidak ditemukan.');
+    }
+    if (request['status'] != 'pending') {
+      throw StateError('Pengajuan ini sudah diproses.');
+    }
+
+    final employeeId = _intValue(request['id_karyawan']);
+    final month = _intValue(request['bulan']);
+    final year = _intValue(request['tahun']);
+    if (employeeId == null ||
+        month == null ||
+        month < 1 ||
+        month > 12 ||
+        year == null) {
+      throw const FormatException('Periode pengajuan gaji tidak valid.');
+    }
+
+    final data = await load(month: DateTime(year, month));
+    final savedRecord = data.savedPayrolls[employeeId];
+    if (savedRecord != null) {
+      if (savedRecord.status == 'approved' || savedRecord.status == 'paid') {
+        await _decideManualPayrollRequest(
+          requestId,
+          status: 'approved',
+          approverId: approverId,
+        );
+        return savedRecord.id;
+      }
+      if (savedRecord.status == 'pending_approval') {
+        final now = DateTime.now().toUtc().toIso8601String();
+        final updated = await client
+            .from('tbl_penggajian')
+            .update({
+              'status': 'approved',
+              'approved_by': approverId,
+              'approved_at': now,
+              'updated_at': now,
+            })
+            .eq('id_penggajian', savedRecord.id)
+            .eq('status', 'pending_approval')
+            .select('id_penggajian')
+            .maybeSingle();
+        if (updated == null) {
+          throw StateError('Payroll berubah sebelum disetujui.');
+        }
+        await _decideManualPayrollRequest(
+          requestId,
+          status: 'approved',
+          approverId: approverId,
+        );
+        return savedRecord.id;
+      }
+      throw StateError(
+        'Payroll periode ini sudah ada dengan status ${savedRecord.status}.',
+      );
+    }
+
+    final matchingResults = data.results
+        .where((result) => result.employee.id == employeeId)
+        .toList(growable: false);
+    if (matchingResults.isEmpty) {
+      throw StateError('Data karyawan untuk pengajuan ini tidak ditemukan.');
+    }
+    final result = matchingResults.single;
+    if (!result.employee.isActive || !result.employee.hasSalary) {
+      throw StateError(
+        'Karyawan harus aktif dan memiliki gaji pokok di atas Rp0.',
+      );
+    }
+
+    final now = DateTime.now().toUtc();
+    final payrollRow = _payrollRow(
+      result,
+      data.period,
+      status: 'approved',
+      now: now,
+      approvedBy: approverId,
+    );
+    final created = await client
+        .from('tbl_penggajian')
+        .insert(payrollRow)
+        .select('id_penggajian')
+        .single();
+    final payrollId = _intValue(created['id_penggajian']);
+    if (payrollId == null) {
+      throw const FormatException('ID slip gaji yang dibuat tidak valid.');
+    }
+
+    await _decideManualPayrollRequest(
+      requestId,
+      status: 'approved',
+      approverId: approverId,
+    );
+    return payrollId;
+  }
+
+  static Future<void> rejectManualPayrollRequest(
+    int requestId, {
+    required String reason,
+  }) async {
+    final approverId = await _requireSuperAdminAccount();
+    await _decideManualPayrollRequest(
+      requestId,
+      status: 'rejected',
+      approverId: approverId,
+      reason: reason,
+    );
+  }
+
+  static Future<void> _decideManualPayrollRequest(
+    int requestId, {
+    required String status,
+    required int approverId,
+    String? reason,
+  }) async {
+    final client = Supabase.instance.client;
+    final now = DateTime.now().toUtc().toIso8601String();
+    final updated = await client
+        .from('tbl_pengajuan_penggajian')
+        .update({
+          'status': status,
+          'diputuskan_oleh': approverId,
+          'diputuskan_pada': now,
+          'alasan_penolakan': reason,
+        })
+        .eq('id_pengajuan_penggajian', requestId)
+        .eq('status', 'pending')
+        .select('id_pengajuan_penggajian')
+        .maybeSingle();
+    if (updated == null) {
+      throw StateError('Pengajuan gaji berubah atau sudah diproses.');
+    }
+  }
+
+  static Map<String, dynamic> _payrollRow(
+    PayrollResult result,
+    PayrollPeriod period, {
+    required String status,
+    required DateTime now,
+    int? approvedBy,
+  }) {
+    final earningComponents = result.earningComponents.fold<num>(
+      0,
+      (total, item) => total + item.amount,
+    );
+    final componentDeductions = result.deductionComponents.fold<num>(
+      0,
+      (total, item) => total + item.amount,
+    );
+    final payrollRow = <String, dynamic>{
+      'id_karyawan': result.employee.id,
+      'bulan': period.end.month,
+      'tahun': period.end.year,
+      'gaji_pokok': result.employee.baseSalary ?? 0,
+      'tunjangan': result.mealAllowance + earningComponents,
+      'potongan_absensi':
+          result.absenceDeduction + result.mealDeductions + componentDeductions,
+      'pph21': 0,
+      'bpjs_tk': 0,
+      'bpjs_kes': 0,
+      'gaji_bersih': result.net,
+      'component_details': {
+        'period_start': _dateKey(period.start),
+        'period_end': _dateKey(period.end),
+        'pph21_configured': false,
+        'bpjs_configured': false,
+        'meal_allowance': result.mealAllowance,
+        'meal_deductions': result.mealDeductions,
+        'absence_deduction': result.absenceDeduction,
+        'late_days': result.lateDays,
+        'missing_punch_days': result.missingPunchDays,
+        'half_day_days': result.halfDayDays,
+        'absence_days': result.absenceDays,
+        'approved_leave_days': result.approvedLeaveDays,
+        'earning_components': result.earningComponents
+            .map((item) => {'name': item.name, 'amount': item.amount})
+            .toList(growable: false),
+        'deduction_components': result.deductionComponents
+            .map((item) => {'name': item.name, 'amount': item.amount})
+            .toList(growable: false),
+      },
+      'status': status,
+      'created_at': now.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    };
+    if (approvedBy != null) {
+      payrollRow['approved_by'] = approvedBy;
+      payrollRow['approved_at'] = now.toIso8601String();
+    }
+    return payrollRow;
+  }
+
+  static Future<DateTime> markAsPaid(int payrollId) async {
+    final client = Supabase.instance.client;
+    await _requireSuperAdminAccount();
+    final now = DateTime.now().toUtc();
+    final updated = await client
+        .from('tbl_penggajian')
+        .update({
+          'status': 'paid',
+          'tanggal_bayar': _dateKey(now),
+          'updated_at': now.toIso8601String(),
+        })
+        .eq('id_penggajian', payrollId)
+        .eq('status', 'approved')
+        .select('id_penggajian')
+        .maybeSingle();
+    if (updated == null) {
+      throw StateError(
+        'Slip harus berstatus disetujui sebelum ditandai sudah dibayar.',
+      );
+    }
+    return now;
+  }
+
+  static Future<DateTime> sendSlipNotification(int payrollId) async {
+    final client = Supabase.instance.client;
+    await _requireSuperAdminAccount();
+    final payroll = await client
+        .from('tbl_penggajian')
+        .select(
+          'id_penggajian,id_karyawan,bulan,tahun,gaji_bersih,status,slip_sent_at',
+        )
+        .eq('id_penggajian', payrollId)
+        .maybeSingle();
+    if (payroll == null) {
+      throw StateError('Slip gaji tidak ditemukan.');
+    }
+    final status = payroll['status']?.toString();
+    if (status != 'approved' && status != 'paid') {
+      throw StateError('Slip harus disetujui sebelum dapat dikirim.');
+    }
+    if (DateTime.tryParse(payroll['slip_sent_at']?.toString() ?? '') != null) {
+      throw StateError('Slip gaji ini sudah dikirim ke karyawan.');
+    }
+
+    final employeeId = _intValue(payroll['id_karyawan']);
+    final month = _intValue(payroll['bulan']);
+    final year = _intValue(payroll['tahun']);
+    if (employeeId == null ||
+        month == null ||
+        month < 1 ||
+        month > 12 ||
+        year == null) {
+      throw const FormatException('Periode slip gaji tidak valid.');
+    }
+
+    final employee = await client
+        .from('tbl_karyawan')
+        .select('id_pengguna')
+        .eq('id_karyawan', employeeId)
+        .eq('status', 'aktif')
+        .maybeSingle();
+    final employeeUserId = _intValue(employee?['id_pengguna']);
+    if (employeeUserId == null) {
+      throw StateError('Akun aktif untuk karyawan ini tidak ditemukan.');
+    }
+    final notificationUrl = 'slip-gaji:$payrollId';
+    final existingNotification = await client
+        .from('tbl_notifikasi')
+        .select('id_notifikasi')
+        .eq('id_pengguna', employeeUserId)
+        .eq('tipe', 'penggajian')
+        .eq('url', notificationUrl)
+        .maybeSingle();
+    final sentAt = DateTime.now().toUtc();
+
+    if (existingNotification == null) {
+      await client.from('tbl_notifikasi').insert({
+        'id_pengguna': employeeUserId,
+        'judul': 'Slip Gaji ${_monthName(month)} $year',
+        'pesan':
+            'Slip gaji Anda telah diterbitkan. Gaji bersih '
+            '${_formatPayrollCurrency(_numValue(payroll['gaji_bersih']) ?? 0)}. '
+            'Buka menu Slip Gaji untuk melihat rinciannya.',
+        'tipe': 'penggajian',
+        'is_read': 0,
+        'url': notificationUrl,
+      });
+    }
+
+    final updated = await client
+        .from('tbl_penggajian')
+        .update({
+          'slip_sent_at': sentAt.toIso8601String(),
+          'updated_at': sentAt.toIso8601String(),
+        })
+        .eq('id_penggajian', payrollId)
+        .inFilter('status', ['approved', 'paid'])
+        .select('id_penggajian')
+        .maybeSingle();
+    if (updated == null) {
+      throw StateError('Slip berubah sebelum status pengiriman tersimpan.');
+    }
+    return sentAt;
+  }
+
+  static Future<int> _requireSuperAdminAccount() async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
     if (user == null) {
@@ -325,7 +601,7 @@ class PayrollData {
     }
     final account = await client
         .from('tbl_pengguna')
-        .select('role,status,status_persetujuan')
+        .select('id_pengguna,role,status,status_persetujuan')
         .eq('auth_id', user.id)
         .maybeSingle();
     if (account == null ||
@@ -334,6 +610,11 @@ class PayrollData {
         account['status_persetujuan'] != 'approved') {
       throw StateError('Akun tidak memiliki akses penggajian.');
     }
+    final id = _intValue(account['id_pengguna']);
+    if (id == null) {
+      throw StateError('ID superadmin tidak valid.');
+    }
+    return id;
   }
 
   static void _validateSettings(PayrollSettings settings) {
@@ -365,6 +646,21 @@ class PayrollData {
       '${date.year.toString().padLeft(4, '0')}-'
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
+
+  static String _monthName(int month) => const [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ][month - 1];
 }
 
 class PayrollEmployee {
@@ -388,8 +684,63 @@ class PayrollEmployee {
   bool get hasSalary => baseSalary != null && baseSalary! > 0;
 }
 
+String _formatPayrollCurrency(num value) {
+  final digits = value.round().toString();
+  final buffer = StringBuffer('Rp');
+  for (var index = 0; index < digits.length; index++) {
+    buffer.write(digits[index]);
+    final remaining = digits.length - index - 1;
+    if (remaining > 0 && remaining % 3 == 0) buffer.write('.');
+  }
+  return buffer.toString();
+}
+
+class PayrollRequestRecord {
+  const PayrollRequestRecord({
+    required this.id,
+    required this.employeeId,
+    required this.month,
+    required this.year,
+    required this.submittedAt,
+    this.note,
+  });
+
+  final int id;
+  final int employeeId;
+  final int month;
+  final int year;
+  final DateTime submittedAt;
+  final String? note;
+
+  factory PayrollRequestRecord.fromMap(Map<String, dynamic> row) {
+    final id = PayrollData._intValue(row['id_pengajuan_penggajian']);
+    final employeeId = PayrollData._intValue(row['id_karyawan']);
+    final month = PayrollData._intValue(row['bulan']);
+    final year = PayrollData._intValue(row['tahun']);
+    final submittedAt = DateTime.tryParse(row['created_at']?.toString() ?? '');
+    if (id == null ||
+        employeeId == null ||
+        month == null ||
+        month < 1 ||
+        month > 12 ||
+        year == null ||
+        submittedAt == null) {
+      throw const FormatException('Data permintaan gaji tidak valid.');
+    }
+    return PayrollRequestRecord(
+      id: id,
+      employeeId: employeeId,
+      month: month,
+      year: year,
+      submittedAt: submittedAt,
+      note: row['catatan']?.toString(),
+    );
+  }
+}
+
 class PayrollSavedRecord {
   const PayrollSavedRecord({
+    required this.id,
     required this.employeeId,
     required this.baseSalary,
     required this.allowances,
@@ -399,8 +750,11 @@ class PayrollSavedRecord {
     required this.bpjsKes,
     required this.netSalary,
     required this.status,
+    this.paymentDate,
+    this.slipSentAt,
   });
 
+  final int id;
   final int employeeId;
   final num baseSalary;
   final num allowances;
@@ -410,15 +764,18 @@ class PayrollSavedRecord {
   final num bpjsKes;
   final num netSalary;
   final String status;
+  final DateTime? paymentDate;
+  final DateTime? slipSentAt;
 
   num get grossSalary => baseSalary + allowances;
 
   num get totalDeductions => attendanceDeductions + pph21 + bpjsTk + bpjsKes;
 
   factory PayrollSavedRecord.fromMap(Map<String, dynamic> row) {
+    final id = PayrollData._intValue(row['id_penggajian']);
     final employeeId = PayrollData._intValue(row['id_karyawan']);
     final status = row['status']?.toString();
-    if (employeeId == null || status == null || status.isEmpty) {
+    if (id == null || employeeId == null || status == null || status.isEmpty) {
       throw const FormatException('Data payroll tersimpan tidak valid.');
     }
 
@@ -431,6 +788,7 @@ class PayrollSavedRecord {
     }
 
     return PayrollSavedRecord(
+      id: id,
       employeeId: employeeId,
       baseSalary: requiredAmount('gaji_pokok'),
       allowances: requiredAmount('tunjangan'),
@@ -440,6 +798,8 @@ class PayrollSavedRecord {
       bpjsKes: requiredAmount('bpjs_kes'),
       netSalary: requiredAmount('gaji_bersih'),
       status: status,
+      paymentDate: DateTime.tryParse(row['tanggal_bayar']?.toString() ?? ''),
+      slipSentAt: DateTime.tryParse(row['slip_sent_at']?.toString() ?? ''),
     );
   }
 }
@@ -529,7 +889,11 @@ class PayrollResult {
         .map((row) => row.date)
         .toSet();
     int uniqueDays(bool Function(PayrollAttendance) predicate) =>
-        approvedAttendance.where(predicate).map((row) => row.date).toSet().length;
+        approvedAttendance
+            .where(predicate)
+            .map((row) => row.date)
+            .toSet()
+            .length;
     final lateDays = uniqueDays((row) => row.isLate);
     final missingPunchDays = uniqueDays((row) => row.hasMissingPunch);
     final halfDayDays = uniqueDays((row) => row.isHalfDay);

@@ -6,6 +6,8 @@ import 'approval_center_page.dart';
 import 'approval_data.dart';
 import 'attendance_page.dart';
 import 'dashboard_data.dart';
+import 'employee_payroll_data.dart';
+import 'employee_payroll_page.dart';
 import 'leave_request_page.dart';
 import 'profile_page.dart';
 import 'employee_documents_page.dart';
@@ -17,9 +19,19 @@ import 'payroll_page.dart';
 import 'report_page.dart';
 
 class DashboardHomePage extends StatefulWidget {
-  const DashboardHomePage({super.key, this.loadDashboardData});
+  const DashboardHomePage({
+    super.key,
+    this.loadDashboardData,
+    this.loadEmployeePayrollSlips,
+    this.loadEmployeePayrollRequest,
+    this.submitEmployeePayrollRequest,
+  });
 
   final Future<DashboardData> Function()? loadDashboardData;
+  final Future<List<EmployeePayrollSlip>> Function()? loadEmployeePayrollSlips;
+  final Future<EmployeePayrollRequest?> Function()? loadEmployeePayrollRequest;
+  final Future<EmployeePayrollRequest> Function({required String note})?
+  submitEmployeePayrollRequest;
 
   @override
   State<DashboardHomePage> createState() => _DashboardHomePageState();
@@ -40,6 +52,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   bool _showNotifications = false;
   bool _showAttendanceOnlyNotifications = false;
   bool _showPayroll = false;
+  bool _showEmployeePayroll = false;
   bool _showApprovalCenter = false;
   bool _showLeaveRequests = false;
   ApprovalCategory? _approvalInitialCategory;
@@ -68,6 +81,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     _showNotifications = false;
     _showAttendanceOnlyNotifications = false;
     _showPayroll = false;
+    _showEmployeePayroll = false;
     _showApprovalCenter = false;
     _showLeaveRequests = false;
     _approvalInitialCategory = null;
@@ -99,6 +113,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       _clearOverlays();
       _selectedTab = 0;
       _showPayroll = true;
+    });
+  }
+
+  void _openEmployeePayroll() {
+    setState(() {
+      _clearOverlays();
+      _showEmployeePayroll = true;
     });
   }
 
@@ -280,6 +301,8 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ? NotificationsPage(
                 notifications: data.pendingAttendanceApprovals,
                 isSuperAdmin: data.isSuperAdmin,
+                payrollNotifications: data.payrollNotifications,
+                onOpenPayroll: data.isSuperAdmin ? null : _openEmployeePayroll,
                 showAnnouncements: !_showAttendanceOnlyNotifications,
                 onClose: () => setState(() => _showNotifications = false),
               )
@@ -306,6 +329,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                 onBack: () => setState(() => _showApprovalCenter = false),
                 onOpenNotifications: _openNotifications,
                 onDataChanged: _reload,
+              )
+            : !data.isSuperAdmin && _showEmployeePayroll
+            ? EmployeePayrollPage(
+                onBack: () => setState(() => _showEmployeePayroll = false),
+                onLoadSlips: widget.loadEmployeePayrollSlips,
+                onLoadRequest: widget.loadEmployeePayrollRequest,
+                onSubmitRequest: widget.submitEmployeePayrollRequest,
               )
             : data.isSuperAdmin && _showPayroll
             ? PayrollManagementPage(
@@ -337,6 +367,8 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ? NotificationsPage(
                 notifications: data.pendingAttendanceApprovals,
                 isSuperAdmin: false,
+                payrollNotifications: data.payrollNotifications,
+                onOpenPayroll: _openEmployeePayroll,
               )
             : Column(
                 children: [
@@ -484,6 +516,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         _showAnnouncements ||
         _showNotifications ||
         _showPayroll ||
+        _showEmployeePayroll ||
         _showApprovalCenter ||
         _showLeaveRequests;
 
@@ -601,6 +634,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                     ),
                   ] else ...[
                     const Divider(height: 20),
+                    menuItem(
+                      'Slip Gaji',
+                      Icons.receipt_long_outlined,
+                      _openEmployeePayroll,
+                      selected: _showEmployeePayroll,
+                    ),
                     menuItem(
                       'Dokumen Saya',
                       Icons.folder_open_outlined,
@@ -767,7 +806,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         Icons.payments_outlined,
         Color(0xFFF3E8FF),
         Color(0xFF7E22CE),
-        onTap: _openPayroll,
+        onTap: data.isSuperAdmin ? _openPayroll : _openEmployeePayroll,
       ),
       _MenuItem(
         'Izin & Cuti',
@@ -953,6 +992,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         _showAnnouncements ||
         _showNotifications ||
         _showPayroll ||
+        _showEmployeePayroll ||
         _showApprovalCenter ||
         _showLeaveRequests;
     final tabs = data.isSuperAdmin

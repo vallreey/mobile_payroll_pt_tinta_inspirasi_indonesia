@@ -19,6 +19,7 @@ class DashboardData {
     required this.todayAttendance,
     required this.recentAttendance,
     required this.pendingAttendanceApprovals,
+    this.payrollNotifications = const [],
   });
 
   final String name;
@@ -34,6 +35,7 @@ class DashboardData {
   final AttendanceRecord? todayAttendance;
   final List<AttendanceRecord> recentAttendance;
   final List<AttendanceRecord> pendingAttendanceApprovals;
+  final List<PayrollNotificationRecord> payrollNotifications;
 
   int get notCheckedInCount {
     final remaining = activeEmployeeCount - todayPresentCount;
@@ -222,6 +224,19 @@ class DashboardData {
       }
     }
 
+    final List<Map<String, dynamic>> payrollNotificationRows;
+    if (isSuperAdmin) {
+      payrollNotificationRows = const [];
+    } else {
+      payrollNotificationRows = await client
+          .from('tbl_notifikasi')
+          .select('judul,pesan,created_at,is_read,url')
+          .eq('id_pengguna', userId)
+          .eq('tipe', 'penggajian')
+          .order('created_at', ascending: false)
+          .limit(20);
+    }
+
     return DashboardData(
       name: isSuperAdmin
           ? account['username'] as String? ?? 'Super Admin'
@@ -254,6 +269,9 @@ class DashboardData {
             ),
           )
           .toList(growable: false),
+      payrollNotifications: payrollNotificationRows
+          .map(PayrollNotificationRecord.fromMap)
+          .toList(growable: false),
     );
   }
 
@@ -271,6 +289,42 @@ class DashboardData {
     if (value is int) return value;
     if (value is num) return value.toInt();
     return null;
+  }
+}
+
+class PayrollNotificationRecord {
+  const PayrollNotificationRecord({
+    required this.title,
+    required this.message,
+    required this.createdAt,
+    required this.isRead,
+    this.url,
+  });
+
+  final String title;
+  final String message;
+  final DateTime createdAt;
+  final bool isRead;
+  final String? url;
+
+  factory PayrollNotificationRecord.fromMap(Map<String, dynamic> row) {
+    final title = row['judul']?.toString();
+    final message = row['pesan']?.toString();
+    final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '');
+    if (title == null ||
+        title.isEmpty ||
+        message == null ||
+        message.isEmpty ||
+        createdAt == null) {
+      throw const FormatException('Data notifikasi slip gaji tidak valid.');
+    }
+    return PayrollNotificationRecord(
+      title: title,
+      message: message,
+      createdAt: createdAt,
+      isRead: row['is_read'] == 1 || row['is_read'] == true,
+      url: row['url']?.toString(),
+    );
   }
 }
 
