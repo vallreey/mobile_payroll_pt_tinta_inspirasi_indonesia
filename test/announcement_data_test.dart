@@ -50,4 +50,46 @@ void main() {
 
     expect(announcement.audienceLabel, 'Semua karyawan');
   });
+
+  test(
+    'announcement save rejects invalid input before contacting Supabase',
+    () {
+      expect(
+        AnnouncementData.save(
+          title: ' ',
+          body: 'Isi',
+          target: allEmployeesTarget,
+          departmentIds: const [],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        AnnouncementData.save(
+          title: 'Judul',
+          body: ' ',
+          target: allEmployeesTarget,
+          departmentIds: const [],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        AnnouncementData.save(
+          title: 'Judul',
+          body: 'Isi',
+          target: departmentTarget,
+          departmentIds: const [],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        AnnouncementData.save(
+          title: 'Judul',
+          body: 'Isi',
+          target: 'invalid',
+          departmentIds: const [],
+        ),
+        throwsFormatException,
+      );
+    },
+  );
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -7,11 +9,14 @@ class AnnouncementPage extends StatefulWidget {
   const AnnouncementPage({
     required this.isSuperAdmin,
     required this.onBack,
+    this.onLoadAnnouncements,
     super.key,
   });
 
   final bool isSuperAdmin;
   final VoidCallback onBack;
+  final Future<AnnouncementData> Function({required bool isSuperAdmin})?
+  onLoadAnnouncements;
 
   @override
   State<AnnouncementPage> createState() => _AnnouncementPageState();
@@ -28,12 +33,26 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
   @override
   void initState() {
     super.initState();
-    _announcements = AnnouncementData.load(isSuperAdmin: widget.isSuperAdmin);
+    _announcements = _loadAnnouncements();
+  }
+
+  Future<AnnouncementData> _loadAnnouncements() {
+    final loader = widget.onLoadAnnouncements ?? AnnouncementData.load;
+    final completer = Completer<AnnouncementData>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.sync(() => loader(isSuperAdmin: widget.isSuperAdmin)).then(
+        completer.complete,
+        onError: (Object error, StackTrace stackTrace) {
+          completer.completeError(error, stackTrace);
+        },
+      );
+    });
+    return completer.future;
   }
 
   void _reload() {
     setState(() {
-      _announcements = AnnouncementData.load(isSuperAdmin: widget.isSuperAdmin);
+      _announcements = _loadAnnouncements();
     });
   }
 
@@ -294,7 +313,7 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
   }
 
   Future<void> _refresh() async {
-    final next = AnnouncementData.load(isSuperAdmin: widget.isSuperAdmin);
+    final next = _loadAnnouncements();
     setState(() => _announcements = next);
     await next;
   }

@@ -171,6 +171,41 @@ void main() {
   });
 
   group('ApprovalCenterPage & ApprovalDetailPage', () {
+    testWidgets('shows load failure and recovers after retry', (
+      WidgetTester tester,
+    ) async {
+      var loadAttempts = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ApprovalCenterPage(
+              onLoadData: () async {
+                loadAttempts++;
+                if (loadAttempts == 1) {
+                  throw StateError('approval backend unavailable');
+                }
+                return sampleData;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Data persetujuan tidak dapat dimuat'), findsOneWidget);
+      expect(
+        find.textContaining('approval backend unavailable'),
+        findsOneWidget,
+      );
+      expect(loadAttempts, 1);
+
+      await tester.tap(find.text('Coba Lagi'));
+      await tester.pumpAndSettle();
+
+      expect(loadAttempts, 2);
+      expect(find.text('Pusat Persetujuan'), findsOneWidget);
+    });
+
     testWidgets('renders list, filters by status & search, and approves item', (
       WidgetTester tester,
     ) async {
@@ -278,6 +313,34 @@ void main() {
 
       expect(decidedStatus, ApprovalStatus.rejected);
       expect(decidedNote, 'Lampiran surat dokter belum terbaca');
+    });
+
+    testWidgets('shows error when saving an approval fails', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ApprovalCenterPage(
+              initialData: sampleData,
+              onDecide: ({required record, required decision, note}) async {
+                throw StateError('approval write failed');
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ageng Saputro'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('approval-approve-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ya, Setujui'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('approval write failed'), findsOneWidget);
+      expect(find.text('Detail Persetujuan'), findsOneWidget);
     });
 
     testWidgets('shows payroll approval category and slip breakdown', (

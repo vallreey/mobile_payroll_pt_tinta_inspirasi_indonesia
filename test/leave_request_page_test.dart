@@ -262,5 +262,52 @@ void main() {
 
       expect(cancelledId, 501);
     });
+
+    testWidgets('shows submit failure and keeps the request review available', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LeaveRequestPage(
+              initialData: sampleHub,
+              onSubmit:
+                  ({
+                    required hub,
+                    required type,
+                    required startDate,
+                    required endDate,
+                    required reason,
+                    category,
+                    customSubJenis,
+                    attachment,
+                  }) async {
+                    throw StateError('leave request write failed');
+                  },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('leave-type-izin')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('leave-reason-input')),
+        'Keperluan keluarga mendadak',
+      );
+      final continueButton = find.byKey(const Key('leave-continue-button'));
+      await tester.ensureVisible(continueButton);
+      await tester.tap(continueButton);
+      await tester.pumpAndSettle();
+
+      final submitButton = find.byKey(const Key('leave-submit-button'));
+      await tester.ensureVisible(submitButton);
+      await tester.tap(submitButton);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('leave request write failed'), findsOneWidget);
+      expect(find.text('Detail Pengajuan'), findsOneWidget);
+    });
   });
 }

@@ -39,6 +39,40 @@ void main() {
       expect(records.single.latitude, -7.4);
       expect(records.single.longitude, 109.2);
     });
+
+    test('returns no records when every row is invalid or out of scope', () {
+      final records = TrackingData.latestRecordsFromRows(
+        trackingRows: [
+          {
+            'id_karyawan': 7,
+            'tanggal': '2026-12-23',
+            'waktu': '18:00:00',
+            'latitude': 'not-a-number',
+            'longitude': 109.2,
+            'keterangan': 'Invalid latitude',
+          },
+          {
+            'id_karyawan': 8,
+            'tanggal': '2026-12-23',
+            'waktu': '18:05:00',
+            'latitude': -7.4,
+            'longitude': 109.2,
+            'keterangan': 'Outside employee scope',
+          },
+          {
+            'id_karyawan': 7,
+            'tanggal': '2026-12-23',
+            'waktu': '18:06:00',
+            'latitude': 91,
+            'longitude': 109.2,
+            'keterangan': 'Outside coordinate range',
+          },
+        ],
+        employeeIds: {7},
+      );
+
+      expect(records, isEmpty);
+    });
   });
 
   group('TrackingData.simulatedRoute', () {

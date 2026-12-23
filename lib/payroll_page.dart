@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -6,9 +8,14 @@ import 'payroll_rules.dart';
 import 'payroll_settings_page.dart';
 
 class PayrollManagementPage extends StatefulWidget {
-  const PayrollManagementPage({required this.onBack, super.key});
+  const PayrollManagementPage({
+    required this.onBack,
+    this.onLoadPayroll,
+    super.key,
+  });
 
   final VoidCallback onBack;
+  final Future<PayrollData> Function({required DateTime month})? onLoadPayroll;
 
   @override
   State<PayrollManagementPage> createState() => _PayrollManagementPageState();
@@ -31,7 +38,7 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
   @override
   void initState() {
     super.initState();
-    _payroll = PayrollData.load(month: _selectedMonth);
+    _payroll = _loadPayroll();
   }
 
   @override
@@ -41,7 +48,23 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
   }
 
   void _reload() {
-    setState(() => _payroll = PayrollData.load(month: _selectedMonth));
+    setState(() {
+      _payroll = _loadPayroll();
+    });
+  }
+
+  Future<PayrollData> _loadPayroll() {
+    final loader = widget.onLoadPayroll ?? PayrollData.load;
+    final completer = Completer<PayrollData>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.sync(() => loader(month: _selectedMonth)).then(
+        completer.complete,
+        onError: (Object error, StackTrace stackTrace) {
+          completer.completeError(error, stackTrace);
+        },
+      );
+    });
+    return completer.future;
   }
 
   Future<void> _saveSettings(PayrollSettings settings) async {
@@ -58,12 +81,12 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
     }, onConflict: 'kunci');
     if (!mounted) return;
     setState(() {
-      _payroll = PayrollData.load(month: _selectedMonth);
+      _payroll = _loadPayroll();
     });
   }
 
   Future<void> _refresh() async {
-    final future = PayrollData.load(month: _selectedMonth);
+    final future = _loadPayroll();
     setState(() => _payroll = future);
     await future;
   }
@@ -284,7 +307,7 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
             if (month == null) return;
             setState(() {
               _selectedMonth = month;
-              _payroll = PayrollData.load(month: month);
+              _payroll = _loadPayroll();
             });
           },
         ),
