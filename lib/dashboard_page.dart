@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'announcement_page.dart';
+import 'approval_center_page.dart';
+import 'approval_data.dart';
+import 'attendance_page.dart';
 import 'dashboard_data.dart';
+import 'leave_request_page.dart';
 import 'profile_page.dart';
 import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
@@ -31,6 +35,9 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   bool _showAnnouncements = false;
   bool _showNotifications = false;
   bool _showPayroll = false;
+  bool _showApprovalCenter = false;
+  bool _showLeaveRequests = false;
+  ApprovalCategory? _approvalInitialCategory;
 
   @override
   void initState() {
@@ -42,50 +49,86 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     setState(() => _dashboard = DashboardData.load());
   }
 
+  void _clearOverlays() {
+    _showTracking = false;
+    _showReport = false;
+    _showAnnouncements = false;
+    _showNotifications = false;
+    _showPayroll = false;
+    _showApprovalCenter = false;
+    _showLeaveRequests = false;
+    _approvalInitialCategory = null;
+  }
+
+  void _openAttendance() {
+    setState(() {
+      _clearOverlays();
+      _selectedTab = 1;
+    });
+  }
+
   void _openEmployeeManagement() {
-    setState(() => _selectedTab = 3);
+    setState(() {
+      _clearOverlays();
+      _selectedTab = 3;
+    });
   }
 
   void _openPayroll() {
     setState(() {
+      _clearOverlays();
       _selectedTab = 0;
       _showPayroll = true;
     });
   }
 
   void _openEmployeeDocuments() {
-    setState(() => _selectedTab = 4);
+    setState(() {
+      _clearOverlays();
+      _selectedTab = 4;
+    });
   }
 
   void _openLocationTracking() {
     setState(() {
+      _clearOverlays();
       _showTracking = true;
-      _showReport = false;
     });
   }
 
   void _openReport() {
     setState(() {
-      _showTracking = false;
+      _clearOverlays();
       _showReport = true;
     });
   }
 
   void _openAnnouncements() {
     setState(() {
-      _showTracking = false;
+      _clearOverlays();
       _showAnnouncements = true;
-      _showNotifications = false;
     });
   }
 
   void _openNotifications() {
     setState(() {
-      _showTracking = false;
-      _showReport = false;
-      _showAnnouncements = false;
-      _showPayroll = false;
+      _clearOverlays();
       _showNotifications = true;
+    });
+  }
+
+  void _openApprovalCenter({ApprovalCategory? category}) {
+    setState(() {
+      _clearOverlays();
+      _showApprovalCenter = true;
+      _approvalInitialCategory = category;
+    });
+  }
+
+  void _openLeaveRequests() {
+    setState(() {
+      _clearOverlays();
+      _showLeaveRequests = true;
     });
   }
 
@@ -195,10 +238,46 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                 isSuperAdmin: data.isSuperAdmin,
                 onBack: () => setState(() => _showAnnouncements = false),
               )
+            : _showLeaveRequests
+            ? LeaveRequestPage(
+                onBack: () => setState(() => _showLeaveRequests = false),
+                onOpenNotifications: _openNotifications,
+                onOpenApprovalCenter:
+                    ApprovalCenterData.isApproverRole(data.role)
+                    ? () => _openApprovalCenter(
+                        category: ApprovalCategory.leave,
+                      )
+                    : null,
+                onDataChanged: _reload,
+              )
+            : _showApprovalCenter
+            ? ApprovalCenterPage(
+                key: ValueKey(_approvalInitialCategory),
+                initialCategory: _approvalInitialCategory,
+                onBack: () => setState(() => _showApprovalCenter = false),
+                onOpenNotifications: _openNotifications,
+                onDataChanged: _reload,
+              )
             : data.isSuperAdmin && _showPayroll
             ? PayrollManagementPage(
                 onBack: () => setState(() => _showPayroll = false),
               )
+            : _selectedTab == 1
+            ? AttendancePage(
+                onOpenNotifications: _openNotifications,
+                onOpenReport: _openReport,
+                onDataChanged: _reload,
+              )
+            : _selectedTab == 2
+            ? (ApprovalCenterData.isApproverRole(data.role)
+                  ? ApprovalCenterPage(
+                      onOpenNotifications: _openNotifications,
+                      onDataChanged: _reload,
+                    )
+                  : LeaveRequestPage(
+                      onOpenNotifications: _openNotifications,
+                      onDataChanged: _reload,
+                    ))
             : data.isSuperAdmin && _selectedTab == 4
             ? ProfilePage(onSignOut: _signOut)
             : data.isSuperAdmin && _selectedTab == 3
@@ -428,7 +507,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   Widget _buildQuickMenu(DashboardData data) {
     final items = [
-      const _MenuItem('Absensi', Icons.schedule, Color(0xFFEFF6FF), _blue),
+      _MenuItem(
+        'Absensi',
+        Icons.schedule,
+        const Color(0xFFEFF6FF),
+        _blue,
+        onTap: _openAttendance,
+      ),
       _MenuItem(
         'Tracking Lokasi',
         Icons.near_me,
@@ -443,20 +528,21 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         Color(0xFF7E22CE),
         onTap: _openPayroll,
       ),
-      const _MenuItem(
+      _MenuItem(
         'Izin & Cuti',
         Icons.event_busy_outlined,
-        Color(0xFFFFF7ED),
-        Color(0xFFEA580C),
+        const Color(0xFFFFF7ED),
+        const Color(0xFFEA580C),
+        onTap: _openLeaveRequests,
       ),
       _MenuItem(
-        data.isSuperAdmin ? 'Pengumuman' : 'Pengajuan',
+        data.isSuperAdmin ? 'Pengumuman' : 'Persetujuan',
         data.isSuperAdmin
             ? Icons.campaign_outlined
-            : Icons.description_outlined,
+            : Icons.fact_check_outlined,
         data.isSuperAdmin ? const Color(0xFFFFF7ED) : const Color(0xFFECFEFF),
         data.isSuperAdmin ? const Color(0xFFEA580C) : const Color(0xFF0891B2),
-        onTap: data.isSuperAdmin ? _openAnnouncements : null,
+        onTap: data.isSuperAdmin ? _openAnnouncements : _openApprovalCenter,
       ),
       if (data.isSuperAdmin)
         _MenuItem(
@@ -624,18 +710,32 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   }
 
   Widget _buildBottomNavigation(DashboardData data) {
+    final isApprover = ApprovalCenterData.isApproverRole(data.role);
+    final hasOverlay =
+        _showTracking ||
+        _showReport ||
+        _showAnnouncements ||
+        _showNotifications ||
+        _showPayroll ||
+        _showApprovalCenter ||
+        _showLeaveRequests;
     final tabs = data.isSuperAdmin
         ? const [
             _NavItem('Beranda', Icons.home_filled),
             _NavItem('Absensi', Icons.schedule),
-            _NavItem('Pengajuan', Icons.description_outlined),
+            _NavItem('Persetujuan', Icons.fact_check_outlined),
             _NavItem('Karyawan', Icons.manage_accounts_outlined),
             _NavItem('Profil', Icons.person_outline),
           ]
         : [
             const _NavItem('Beranda', Icons.home_filled),
             const _NavItem('Absensi', Icons.schedule),
-            const _NavItem('Pengajuan', Icons.description_outlined),
+            _NavItem(
+              isApprover ? 'Persetujuan' : 'Pengajuan',
+              isApprover
+                  ? Icons.fact_check_outlined
+                  : Icons.description_outlined,
+            ),
             const _NavItem('Notifikasi', Icons.notifications_none),
             const _NavItem('Dokumen', Icons.folder_open_outlined),
           ];
@@ -655,11 +755,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                 child: InkWell(
                   onTap: () {
                     setState(() {
-                      _showTracking = false;
-                      _showReport = false;
-                      _showAnnouncements = false;
-                      _showNotifications = false;
-                      _showPayroll = false;
+                      _clearOverlays();
                       _selectedTab = index;
                     });
                   },
@@ -672,10 +768,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                         Icon(
                           tabs[index].icon,
                           size: 21,
-                          color:
-                              !_showAnnouncements &&
-                                  !_showNotifications &&
-                                  _selectedTab == index
+                          color: !hasOverlay && _selectedTab == index
                               ? _blue
                               : _muted,
                         ),
@@ -686,10 +779,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 9,
-                            color:
-                                !_showAnnouncements &&
-                                    !_showNotifications &&
-                                    _selectedTab == index
+                            color: !hasOverlay && _selectedTab == index
                                 ? _blue
                                 : _muted,
                           ),
