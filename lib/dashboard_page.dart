@@ -6,6 +6,7 @@ import 'approval_center_page.dart';
 import 'approval_data.dart';
 import 'attendance_page.dart';
 import 'dashboard_data.dart';
+import 'leave_request_page.dart';
 import 'profile_page.dart';
 import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
@@ -35,6 +36,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   bool _showNotifications = false;
   bool _showPayroll = false;
   bool _showApprovalCenter = false;
+  bool _showLeaveRequests = false;
   ApprovalCategory? _approvalInitialCategory;
 
   @override
@@ -54,6 +56,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     _showNotifications = false;
     _showPayroll = false;
     _showApprovalCenter = false;
+    _showLeaveRequests = false;
     _approvalInitialCategory = null;
   }
 
@@ -119,6 +122,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       _clearOverlays();
       _showApprovalCenter = true;
       _approvalInitialCategory = category;
+    });
+  }
+
+  void _openLeaveRequests() {
+    setState(() {
+      _clearOverlays();
+      _showLeaveRequests = true;
     });
   }
 
@@ -228,6 +238,18 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                 isSuperAdmin: data.isSuperAdmin,
                 onBack: () => setState(() => _showAnnouncements = false),
               )
+            : _showLeaveRequests
+            ? LeaveRequestPage(
+                onBack: () => setState(() => _showLeaveRequests = false),
+                onOpenNotifications: _openNotifications,
+                onOpenApprovalCenter:
+                    ApprovalCenterData.isApproverRole(data.role)
+                    ? () => _openApprovalCenter(
+                        category: ApprovalCategory.leave,
+                      )
+                    : null,
+                onDataChanged: _reload,
+              )
             : _showApprovalCenter
             ? ApprovalCenterPage(
                 key: ValueKey(_approvalInitialCategory),
@@ -247,10 +269,15 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                 onDataChanged: _reload,
               )
             : _selectedTab == 2
-            ? ApprovalCenterPage(
-                onOpenNotifications: _openNotifications,
-                onDataChanged: _reload,
-              )
+            ? (ApprovalCenterData.isApproverRole(data.role)
+                  ? ApprovalCenterPage(
+                      onOpenNotifications: _openNotifications,
+                      onDataChanged: _reload,
+                    )
+                  : LeaveRequestPage(
+                      onOpenNotifications: _openNotifications,
+                      onDataChanged: _reload,
+                    ))
             : data.isSuperAdmin && _selectedTab == 4
             ? ProfilePage(onSignOut: _signOut)
             : data.isSuperAdmin && _selectedTab == 3
@@ -506,7 +533,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         Icons.event_busy_outlined,
         const Color(0xFFFFF7ED),
         const Color(0xFFEA580C),
-        onTap: () => _openApprovalCenter(category: ApprovalCategory.leave),
+        onTap: _openLeaveRequests,
       ),
       _MenuItem(
         data.isSuperAdmin ? 'Pengumuman' : 'Persetujuan',
@@ -690,7 +717,8 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         _showAnnouncements ||
         _showNotifications ||
         _showPayroll ||
-        _showApprovalCenter;
+        _showApprovalCenter ||
+        _showLeaveRequests;
     final tabs = data.isSuperAdmin
         ? const [
             _NavItem('Beranda', Icons.home_filled),
