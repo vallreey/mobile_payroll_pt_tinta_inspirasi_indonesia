@@ -1,5 +1,9 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+class AccountApprovalPendingException extends StateError {
+  AccountApprovalPendingException() : super('Akun menunggu persetujuan admin.');
+}
+
 class DashboardData {
   const DashboardData({
     required this.name,
@@ -50,9 +54,12 @@ class DashboardData {
     if (account == null) {
       throw StateError('Profil akun Supabase tidak ditemukan di tbl_pengguna.');
     }
+    if (account['status_persetujuan'] == 'pending') {
+      throw AccountApprovalPendingException();
+    }
     if (account['status'] != 'aktif' ||
         account['status_persetujuan'] != 'approved') {
-      throw StateError('Akun belum aktif atau belum disetujui.');
+      throw StateError('Akun tidak aktif atau status persetujuan ditolak.');
     }
 
     final userId = _intValue(account['id_pengguna']);
