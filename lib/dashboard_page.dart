@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'announcement_page.dart';
+import 'approval_center_page.dart';
+import 'approval_data.dart';
+import 'attendance_page.dart';
 import 'dashboard_data.dart';
+import 'leave_request_page.dart';
+import 'profile_page.dart';
 import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
 import 'location_tracking_page.dart';
+import 'notification_page.dart';
+import 'payroll_page.dart';
+import 'report_page.dart';
 
 class DashboardHomePage extends StatefulWidget {
   const DashboardHomePage({super.key});
@@ -22,6 +31,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   late Future<DashboardData> _dashboard;
   int _selectedTab = 0;
   bool _showTracking = false;
+  bool _showReport = false;
+  bool _showAnnouncements = false;
+  bool _showNotifications = false;
+  bool _showPayroll = false;
+  bool _showApprovalCenter = false;
+  bool _showLeaveRequests = false;
+  ApprovalCategory? _approvalInitialCategory;
 
   @override
   void initState() {
@@ -33,16 +49,87 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     setState(() => _dashboard = DashboardData.load());
   }
 
+  void _clearOverlays() {
+    _showTracking = false;
+    _showReport = false;
+    _showAnnouncements = false;
+    _showNotifications = false;
+    _showPayroll = false;
+    _showApprovalCenter = false;
+    _showLeaveRequests = false;
+    _approvalInitialCategory = null;
+  }
+
+  void _openAttendance() {
+    setState(() {
+      _clearOverlays();
+      _selectedTab = 1;
+    });
+  }
+
   void _openEmployeeManagement() {
-    setState(() => _selectedTab = 3);
+    setState(() {
+      _clearOverlays();
+      _selectedTab = 3;
+    });
+  }
+
+  void _openPayroll() {
+    setState(() {
+      _clearOverlays();
+      _selectedTab = 0;
+      _showPayroll = true;
+    });
   }
 
   void _openEmployeeDocuments() {
-    setState(() => _selectedTab = 4);
+    setState(() {
+      _clearOverlays();
+      _selectedTab = 4;
+    });
   }
 
   void _openLocationTracking() {
-    setState(() => _showTracking = true);
+    setState(() {
+      _clearOverlays();
+      _showTracking = true;
+    });
+  }
+
+  void _openReport() {
+    setState(() {
+      _clearOverlays();
+      _showReport = true;
+    });
+  }
+
+  void _openAnnouncements() {
+    setState(() {
+      _clearOverlays();
+      _showAnnouncements = true;
+    });
+  }
+
+  void _openNotifications() {
+    setState(() {
+      _clearOverlays();
+      _showNotifications = true;
+    });
+  }
+
+  void _openApprovalCenter({ApprovalCategory? category}) {
+    setState(() {
+      _clearOverlays();
+      _showApprovalCenter = true;
+      _approvalInitialCategory = category;
+    });
+  }
+
+  void _openLeaveRequests() {
+    setState(() {
+      _clearOverlays();
+      _showLeaveRequests = true;
+    });
   }
 
   Future<void> _signOut() async {
@@ -141,34 +228,96 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
         bottom: false,
-        child: _showTracking
+        child: _showReport
+            ? AttendanceReportPage(
+                onBack: () => setState(() => _showReport = false),
+              )
+            : _showTracking
             ? LocationTrackingPage(
                 isSuperAdmin: data.isSuperAdmin,
                 onBack: () => setState(() => _showTracking = false),
               )
+            : _showNotifications
+            ? NotificationsPage(
+                notifications: data.pendingAttendanceApprovals,
+                isSuperAdmin: data.isSuperAdmin,
+                onClose: () => setState(() => _showNotifications = false),
+              )
+            : _showAnnouncements
+            ? AnnouncementPage(
+                isSuperAdmin: data.isSuperAdmin,
+                onBack: () => setState(() => _showAnnouncements = false),
+              )
+            : _showLeaveRequests
+            ? LeaveRequestPage(
+                onBack: () => setState(() => _showLeaveRequests = false),
+                onOpenNotifications: _openNotifications,
+                onOpenApprovalCenter:
+                    ApprovalCenterData.isApproverRole(data.role)
+                    ? () => _openApprovalCenter(
+                        category: ApprovalCategory.leave,
+                      )
+                    : null,
+                onDataChanged: _reload,
+              )
+            : _showApprovalCenter
+            ? ApprovalCenterPage(
+                key: ValueKey(_approvalInitialCategory),
+                initialCategory: _approvalInitialCategory,
+                onBack: () => setState(() => _showApprovalCenter = false),
+                onOpenNotifications: _openNotifications,
+                onDataChanged: _reload,
+              )
+            : data.isSuperAdmin && _showPayroll
+            ? PayrollManagementPage(
+                onBack: () => setState(() => _showPayroll = false),
+              )
+            : _selectedTab == 1
+            ? AttendancePage(
+                onOpenNotifications: _openNotifications,
+                onOpenReport: _openReport,
+                onDataChanged: _reload,
+              )
+            : _selectedTab == 2
+            ? (ApprovalCenterData.isApproverRole(data.role)
+                  ? ApprovalCenterPage(
+                      onOpenNotifications: _openNotifications,
+                      onDataChanged: _reload,
+                    )
+                  : LeaveRequestPage(
+                      onOpenNotifications: _openNotifications,
+                      onDataChanged: _reload,
+                    ))
+            : data.isSuperAdmin && _selectedTab == 4
+            ? ProfilePage(onSignOut: _signOut)
             : data.isSuperAdmin && _selectedTab == 3
             ? EmployeeManagementPage(
                 onBack: () => setState(() => _selectedTab = 0),
               )
             : !data.isSuperAdmin && _selectedTab == 4
             ? const EmployeeDocumentsPage()
+            : !data.isSuperAdmin && _selectedTab == 3
+            ? NotificationsPage(
+                notifications: data.pendingAttendanceApprovals,
+                isSuperAdmin: false,
+              )
             : Column(
                 children: [
                   _buildHeader(data, greeting),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _buildAttendanceCard(data),
                           const SizedBox(height: 20),
                           _buildQuickMenu(data),
-                          const SizedBox(height: 24),
-                          _buildSectionHeading('Ringkasan Bulan Ini'),
-                          const SizedBox(height: 12),
-                          _buildSummary(data),
                           const SizedBox(height: 20),
+                          _buildSectionHeading('Ringkasan Bulan Ini'),
+                          const SizedBox(height: 8),
+                          _buildSummary(data),
+                          const SizedBox(height: 12),
                           _buildRecentActivity(data.recentAttendance),
                         ],
                       ),
@@ -183,20 +332,27 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   Widget _buildHeader(DashboardData data, String greeting) {
     return Container(
-      height: 72,
+      height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: _border)),
-      ),
       child: Row(
         children: [
           PopupMenuButton<String>(
             tooltip: 'Menu akun',
             onSelected: (value) {
               if (value == 'logout') _signOut();
+              if (value == 'refresh') _reload();
             },
             itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'refresh',
+                child: Row(
+                  children: [
+                    Icon(Icons.refresh, size: 18),
+                    SizedBox(width: 10),
+                    Text('Muat ulang'),
+                  ],
+                ),
+              ),
               PopupMenuItem(
                 value: 'logout',
                 child: Row(
@@ -235,23 +391,26 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: _navy,
-                    fontSize: 16,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
-                ),
-                Text(
-                  data.jobTitle ?? data.role,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _muted, fontSize: 10),
                 ),
               ],
             ),
           ),
+          SizedBox(
+            width: 82,
+            height: 58,
+            child: Image.asset(
+              'assets/images/buildingdashboard.png',
+              fit: BoxFit.contain,
+              alignment: Alignment.bottomCenter,
+            ),
+          ),
           IconButton(
-            tooltip: 'Muat ulang dashboard',
-            onPressed: _reload,
-            icon: const Icon(Icons.refresh, color: _navy),
+            tooltip: 'Notifikasi',
+            onPressed: _openNotifications,
+            icon: const Icon(Icons.notifications_none, color: _navy),
           ),
         ],
       ),
@@ -272,7 +431,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border.all(color: _border),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(13),
         boxShadow: [
           BoxShadow(
             color: _navy.withValues(alpha: 0.04),
@@ -284,76 +443,69 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            color: const Color(0xFFEFF6FF),
-            child: Row(
-              children: [
-                const Icon(Icons.verified_user, color: _blue, size: 19),
-                const SizedBox(width: 9),
-                const Expanded(
-                  child: Text(
-                    'Absensi Hari Ini',
-                    style: TextStyle(
-                      color: _navy,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                _StatusBadge(label: status.$1, color: status.$2),
-              ],
-            ),
-          ),
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(13, 11, 13, 10),
+            child: Column(
               children: [
-                Expanded(
-                  child: _AttendanceTime(
-                    icon: Icons.schedule,
-                    label: data.isSuperAdmin ? 'Sudah absen' : 'Check-in',
-                    time: data.isSuperAdmin
-                        ? data.todayPresentCount.toString()
-                        : attendance?.checkIn ?? '—',
-                    color: _blue,
-                  ),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Absensi Hari Ini',
+                        style: TextStyle(color: _muted, fontSize: 10),
+                      ),
+                    ),
+                    _StatusBadge(label: status.$1, color: status.$2),
+                  ],
                 ),
-                Container(width: 1, height: 44, color: _border),
-                Expanded(
-                  child: _AttendanceTime(
-                    icon: Icons.logout,
-                    label: data.isSuperAdmin ? 'Belum absen' : 'Check-out',
-                    time: data.isSuperAdmin
-                        ? data.notCheckedInCount.toString()
-                        : attendance?.checkOut ?? '—',
-                    color: _muted,
-                  ),
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _AttendanceTime(
+                        icon: Icons.schedule,
+                        label: data.isSuperAdmin ? 'Sudah absen' : 'Check-in',
+                        time: data.isSuperAdmin
+                            ? data.todayPresentCount.toString()
+                            : attendance?.checkIn ?? '—',
+                        color: _blue,
+                      ),
+                    ),
+                    Container(width: 1, height: 48, color: _border),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: _AttendanceTime(
+                        icon: Icons.login,
+                        label: data.isSuperAdmin ? 'Belum absen' : 'Check-out',
+                        time: data.isSuperAdmin
+                            ? data.notCheckedInCount.toString()
+                            : attendance?.checkOut ?? '—',
+                        color: _muted,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
-            decoration: const BoxDecoration(
-              color: Color(0xFFF8FAFC),
-              border: Border(top: BorderSide(color: _border)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.location_on_outlined, color: _blue, size: 18),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    data.isSuperAdmin
-                        ? '${data.activeEmployeeCount} karyawan aktif'
-                        : attendance?.location ?? 'Belum ada absensi hari ini',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: _muted, fontSize: 12),
-                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on_outlined,
+                      color: _blue,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        data.isSuperAdmin
+                            ? '${data.activeEmployeeCount} karyawan aktif'
+                            : attendance?.location ??
+                                  'Belum ada absensi hari ini',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: _muted, fontSize: 10),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -365,7 +517,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   Widget _buildQuickMenu(DashboardData data) {
     final items = [
-      const _MenuItem('Absensi', Icons.schedule, Color(0xFFEFF6FF), _blue),
+      _MenuItem(
+        'Absensi',
+        Icons.schedule,
+        const Color(0xFFEFF6FF),
+        _blue,
+        onTap: _openAttendance,
+      ),
       _MenuItem(
         'Tracking Lokasi',
         Icons.near_me,
@@ -373,23 +531,28 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
         Color(0xFF12883E),
         onTap: _openLocationTracking,
       ),
-      const _MenuItem(
+      _MenuItem(
         'Penggajian',
         Icons.payments_outlined,
         Color(0xFFF3E8FF),
         Color(0xFF7E22CE),
+        onTap: _openPayroll,
       ),
-      const _MenuItem(
+      _MenuItem(
         'Izin & Cuti',
         Icons.event_busy_outlined,
-        Color(0xFFFFF7ED),
-        Color(0xFFEA580C),
+        const Color(0xFFFFF7ED),
+        const Color(0xFFEA580C),
+        onTap: _openLeaveRequests,
       ),
-      const _MenuItem(
-        'Pengajuan',
-        Icons.description_outlined,
-        Color(0xFFECFEFF),
-        Color(0xFF0891B2),
+      _MenuItem(
+        data.isSuperAdmin ? 'Pengumuman' : 'Persetujuan',
+        data.isSuperAdmin
+            ? Icons.campaign_outlined
+            : Icons.fact_check_outlined,
+        data.isSuperAdmin ? const Color(0xFFFFF7ED) : const Color(0xFFECFEFF),
+        data.isSuperAdmin ? const Color(0xFFEA580C) : const Color(0xFF0891B2),
+        onTap: data.isSuperAdmin ? _openAnnouncements : _openApprovalCenter,
       ),
       if (data.isSuperAdmin)
         _MenuItem(
@@ -407,11 +570,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
           _muted,
           onTap: _openEmployeeDocuments,
         ),
-      const _MenuItem(
+      _MenuItem(
         'Laporan',
         Icons.assessment_outlined,
-        Color(0xFFFEFCE8),
-        Color(0xFFCA8A04),
+        const Color(0xFFFEFCE8),
+        const Color(0xFFCA8A04),
+        onTap: _openReport,
       ),
       const _MenuItem('Lainnya', Icons.grid_view, Color(0xFFF1F5F9), _muted),
     ];
@@ -435,7 +599,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 4,
-              mainAxisExtent: 82,
+              mainAxisExtent: 78,
             ),
             itemBuilder: (context, index) => _QuickMenuTile(item: items[index]),
           ),
@@ -452,12 +616,20 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             title,
             style: const TextStyle(
               color: _navy,
-              fontSize: 16,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
           ),
         ),
-        TextButton(onPressed: _reload, child: const Text('Muat ulang')),
+        TextButton(
+          onPressed: _reload,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: const Text('Muat ulang', style: TextStyle(fontSize: 10)),
+        ),
       ],
     );
   }
@@ -502,17 +674,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ),
     ];
 
-    return GridView.builder(
-      itemCount: items.length,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        mainAxisExtent: 126,
-      ),
-      itemBuilder: (context, index) => _SummaryCard(item: items[index]),
+    return Row(
+      children: [
+        for (var index = 0; index < items.length; index++) ...[
+          if (index > 0) const SizedBox(width: 7),
+          Expanded(child: _SummaryCard(item: items[index])),
+        ],
+      ],
     );
   }
 
@@ -552,21 +720,35 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   }
 
   Widget _buildBottomNavigation(DashboardData data) {
-    final tabs = [
-      const _NavItem('Beranda', Icons.home_filled),
-      const _NavItem('Absensi', Icons.schedule),
-      const _NavItem('Pengajuan', Icons.description_outlined),
-      _NavItem(
-        data.isSuperAdmin ? 'Karyawan' : 'Notifikasi',
-        data.isSuperAdmin
-            ? Icons.manage_accounts_outlined
-            : Icons.notifications_none,
-      ),
-      _NavItem(
-        data.isSuperAdmin ? 'Profil' : 'Dokumen',
-        data.isSuperAdmin ? Icons.person_outline : Icons.folder_open_outlined,
-      ),
-    ];
+    final isApprover = ApprovalCenterData.isApproverRole(data.role);
+    final hasOverlay =
+        _showTracking ||
+        _showReport ||
+        _showAnnouncements ||
+        _showNotifications ||
+        _showPayroll ||
+        _showApprovalCenter ||
+        _showLeaveRequests;
+    final tabs = data.isSuperAdmin
+        ? const [
+            _NavItem('Beranda', Icons.home_filled),
+            _NavItem('Absensi', Icons.schedule),
+            _NavItem('Persetujuan', Icons.fact_check_outlined),
+            _NavItem('Karyawan', Icons.manage_accounts_outlined),
+            _NavItem('Profil', Icons.person_outline),
+          ]
+        : [
+            const _NavItem('Beranda', Icons.home_filled),
+            const _NavItem('Absensi', Icons.schedule),
+            _NavItem(
+              isApprover ? 'Persetujuan' : 'Pengajuan',
+              isApprover
+                  ? Icons.fact_check_outlined
+                  : Icons.description_outlined,
+            ),
+            const _NavItem('Notifikasi', Icons.notifications_none),
+            const _NavItem('Dokumen', Icons.folder_open_outlined),
+          ];
 
     return SafeArea(
       top: false,
@@ -583,7 +765,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                 child: InkWell(
                   onTap: () {
                     setState(() {
-                      _showTracking = false;
+                      _clearOverlays();
                       _selectedTab = index;
                     });
                   },
@@ -596,7 +778,9 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                         Icon(
                           tabs[index].icon,
                           size: 21,
-                          color: _selectedTab == index ? _blue : _muted,
+                          color: !hasOverlay && _selectedTab == index
+                              ? _blue
+                              : _muted,
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -605,7 +789,9 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 9,
-                            color: _selectedTab == index ? _blue : _muted,
+                            color: !hasOverlay && _selectedTab == index
+                                ? _blue
+                                : _muted,
                           ),
                         ),
                       ],
