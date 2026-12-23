@@ -40,6 +40,30 @@ class EmployeeManagementActions {
     }
   }
 
+  static Future<void> updateBaseSalary({
+    required int employeeId,
+    required int baseSalary,
+  }) async {
+    if (baseSalary <= 0) {
+      throw ArgumentError.value(
+        baseSalary,
+        'baseSalary',
+        'Gaji pokok harus lebih dari Rp0.',
+      );
+    }
+
+    final employee = await Supabase.instance.client
+        .from('tbl_karyawan')
+        .update({'gaji_pokok': baseSalary})
+        .eq('id_karyawan', employeeId)
+        .select('id_karyawan')
+        .maybeSingle();
+
+    if (employee == null) {
+      throw StateError('Data karyawan tidak ditemukan atau tidak diperbarui.');
+    }
+  }
+
   static Future<void> updateRole({
     required int employeeId,
     required String role,
