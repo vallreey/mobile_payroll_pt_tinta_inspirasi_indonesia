@@ -1255,13 +1255,20 @@ class TrackingData {
         .order('waktu', ascending: false)
         .limit(500);
     final employeeIds = employees.map((employee) => employee.id).toSet();
-    final latestByEmployee = <int, TrackingRecord>{};
-    for (final row in trackingRows) {
-      final record = TrackingRecord.fromMap(row);
-      if (employeeIds.contains(record.employeeId)) {
-        latestByEmployee.putIfAbsent(record.employeeId, () => record);
-      }
-    }
+    final attendanceRows = await client
+        .from('tbl_absensi')
+        .select(
+          'id_karyawan,tanggal,jam_masuk,jam_keluar,lat_masuk,long_masuk,'
+          'lat_keluar,long_keluar,nama_lokasi,keterangan',
+        )
+        .order('tanggal', ascending: false)
+        .order('jam_masuk', ascending: false)
+        .limit(500);
+    final latestRecords = latestRecordsFromRows(
+      trackingRows: trackingRows,
+      attendanceRows: attendanceRows,
+      employeeIds: employeeIds,
+    );
 
     final goalRows = await client
         .from('tbl_penugasan_lokasi_tujuan')
@@ -1299,12 +1306,80 @@ class TrackingData {
 
     return TrackingData(
       employees: employees,
-      latestRecords: latestByEmployee.values.toList(growable: false)
-        ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt)),
+      latestRecords: latestRecords,
       goals: goals,
       savedLocations: savedLocations,
       profileId: profileId,
     );
+  }
+
+  static List<TrackingRecord> latestRecordsFromRows({
+    required Iterable<Map<String, dynamic>> trackingRows,
+    required Iterable<Map<String, dynamic>> attendanceRows,
+    required Set<int> employeeIds,
+  }) {
+    final latestByEmployee = <int, TrackingRecord>{};
+
+    void consider(TrackingRecord record) {
+      if (!employeeIds.contains(record.employeeId) ||
+          record.latitude < -90 ||
+          record.latitude > 90 ||
+          record.longitude < -180 ||
+          record.longitude > 180) {
+        return;
+      }
+      final current = latestByEmployee[record.employeeId];
+      if (current == null || record.recordedAt.isAfter(current.recordedAt)) {
+        latestByEmployee[record.employeeId] = record;
+      }
+    }
+
+    for (final row in trackingRows) {
+      final latitude = _toDouble(row['latitude']);
+      final longitude = _toDouble(row['longitude']);
+      if (latitude == null || longitude == null) continue;
+      consider(TrackingRecord.fromMap(row));
+    }
+
+    for (final row in attendanceRows) {
+      final employeeId = _toInt(row['id_karyawan']);
+      if (employeeId == null || !employeeIds.contains(employeeId)) continue;
+
+      final date = row['tanggal']?.toString();
+      final locationDescription =
+          row['nama_lokasi']?.toString() ?? row['keterangan']?.toString() ?? '';
+      for (final (timeKey, latitudeKey, longitudeKey) in [
+        ('jam_masuk', 'lat_masuk', 'long_masuk'),
+        ('jam_keluar', 'lat_keluar', 'long_keluar'),
+      ]) {
+        final latitude = _toDouble(row[latitudeKey]);
+        final longitude = _toDouble(row[longitudeKey]);
+        final recordedAt = DateTime.tryParse(
+          '${date ?? ''}T${row[timeKey]?.toString() ?? ''}',
+        );
+        if (latitude == null ||
+            longitude == null ||
+            recordedAt == null ||
+            latitude < -90 ||
+            latitude > 90 ||
+            longitude < -180 ||
+            longitude > 180) {
+          continue;
+        }
+        consider(
+          TrackingRecord(
+            employeeId: employeeId,
+            latitude: latitude,
+            longitude: longitude,
+            locationDescription: locationDescription,
+            recordedAt: recordedAt,
+          ),
+        );
+      }
+    }
+
+    return latestByEmployee.values.toList(growable: false)
+      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
   }
 }
 
