@@ -1,6 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class EmployeeManagementActions {
+  static const roles = ['karyawan', 'supervisor', 'hrd', 'direktur'];
+
   static Future<void> deactivate({
     required int employeeId,
     required int userId,
@@ -35,6 +37,48 @@ class EmployeeManagementActions {
         'Akses akun sudah dinonaktifkan, tetapi status karyawan gagal '
         'diperbarui: ${error.message}',
       );
+    }
+  }
+
+  static Future<void> updateRole({
+    required int employeeId,
+    required String role,
+  }) async {
+    if (!roles.contains(role)) {
+      throw ArgumentError.value(role, 'role', 'Role tidak diizinkan.');
+    }
+
+    await _invokeAccountManagement({
+      'action': 'change_role',
+      'employee_id': employeeId,
+      'role': role,
+    });
+  }
+
+  static Future<void> updatePassword({
+    required int employeeId,
+    required String password,
+  }) async {
+    if (password.length < 8) {
+      throw const FormatException('Password minimal 8 karakter.');
+    }
+
+    await _invokeAccountManagement({
+      'action': 'change_password',
+      'employee_id': employeeId,
+      'password': password,
+    });
+  }
+
+  static Future<void> _invokeAccountManagement(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await Supabase.instance.client.functions.invoke(
+      'manage-employee-account',
+      body: body,
+    );
+    if (response.data is! Map || response.data['success'] != true) {
+      throw StateError('Pengelolaan akun karyawan gagal: ${response.data}');
     }
   }
 }
