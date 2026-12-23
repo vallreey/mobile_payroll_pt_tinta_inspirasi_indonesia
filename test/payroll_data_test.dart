@@ -45,6 +45,34 @@ void main() {
     expect(settings.components.first.key, 'premi_kehadiran');
   });
 
+  test('payroll settings reject malformed stored values', () {
+    expect(
+      () => PayrollSettings.fromJson({'components': 'invalid'}),
+      throwsFormatException,
+    );
+
+    final invalidAmount = PayrollSettings.defaults.toJson()
+      ..['meal_daily_amount'] = -1;
+    expect(
+      () => PayrollSettings.fromJson(invalidAmount),
+      throwsFormatException,
+    );
+
+    final invalidThreshold = PayrollSettings.defaults.toJson()
+      ..['components'] = [
+        {
+          ...PayrollSettings.defaults.components.first.toJson(),
+          'late_rules': [
+            {'count': 0, 'amount': 100},
+          ],
+        },
+      ];
+    expect(
+      () => PayrollSettings.fromJson(invalidThreshold),
+      throwsFormatException,
+    );
+  });
+
   test('payroll calculation applies attendance and meal deductions', () {
     const employee = PayrollEmployee(
       id: 1,
@@ -175,5 +203,30 @@ void main() {
     expect(record.totalDeductions, 50000);
     expect(record.netSalary, 3200000);
     expect(record.status, 'pending_approval');
+  });
+
+  test('saved payroll record rejects missing or invalid salary columns', () {
+    expect(
+      () => PayrollSavedRecord.fromMap({
+        'id_karyawan': 10,
+        'status': 'pending_approval',
+      }),
+      throwsFormatException,
+    );
+
+    expect(
+      () => PayrollSavedRecord.fromMap({
+        'id_karyawan': 10,
+        'gaji_pokok': -1,
+        'tunjangan': 0,
+        'potongan_absensi': 0,
+        'pph21': 0,
+        'bpjs_tk': 0,
+        'bpjs_kes': 0,
+        'gaji_bersih': 0,
+        'status': 'pending_approval',
+      }),
+      throwsFormatException,
+    );
   });
 }

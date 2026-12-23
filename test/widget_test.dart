@@ -143,6 +143,32 @@ void main() {
     expect(find.text('Kantor libur pada tanggal merah.'), findsNWidgets(2));
   });
 
+  testWidgets('Notifications shows announcement load failures', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NotificationsPage(
+            notifications: const [],
+            isSuperAdmin: true,
+            announcementData: Future<AnnouncementData>.delayed(
+              const Duration(milliseconds: 1),
+              () => throw StateError('announcement notifications unavailable'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('announcement notifications unavailable'),
+      findsOneWidget,
+    );
+    expect(find.text('Coba lagi'), findsOneWidget);
+  });
+
   testWidgets('Profile page renders account, employee info, and saves edits', (
     WidgetTester tester,
   ) async {
@@ -229,6 +255,90 @@ void main() {
     expect(find.text('Perubahan profil berhasil disimpan.'), findsOneWidget);
   });
 
+  testWidgets('Profile page reports load failure and retries successfully', (
+    WidgetTester tester,
+  ) async {
+    var loadAttempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfilePage(
+            onLoadProfile: () async {
+              loadAttempts++;
+              if (loadAttempts == 1) {
+                throw StateError('profile backend unavailable');
+              }
+              return const ProfileData(
+                userId: 1,
+                username: 'admin',
+                email: 'admin@example.com',
+                role: 'super_admin',
+                accountStatus: 'aktif',
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Data profil tidak dapat dimuat'), findsOneWidget);
+    expect(find.textContaining('profile backend unavailable'), findsOneWidget);
+
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+
+    expect(loadAttempts, 2);
+    expect(find.text('Profil Akun'), findsOneWidget);
+  });
+
+  testWidgets('Profile page reports save failure without losing the form', (
+    WidgetTester tester,
+  ) async {
+    const profile = ProfileData(
+      userId: 1,
+      username: 'admin',
+      email: 'admin@example.com',
+      role: 'super_admin',
+      accountStatus: 'aktif',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfilePage(
+            initialProfile: profile,
+            onSaveProfile:
+                ({
+                  required original,
+                  required username,
+                  required email,
+                  fullName,
+                  phone,
+                  address,
+                  gender,
+                  birthDate,
+                }) async {
+                  throw StateError('profile write failed');
+                },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('profile-username')),
+      'adminbaru',
+    );
+    final saveButton = find.byKey(const Key('profile-save'));
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Gagal menyimpan perubahan'), findsOneWidget);
+    expect(find.text('Profil Akun'), findsOneWidget);
+  });
+
   testWidgets('Security page validates and submits password change', (
     WidgetTester tester,
   ) async {
@@ -273,6 +383,42 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(submittedNewPassword, 'NewPass123!');
+  });
+
+  testWidgets('Security page reports password update failure', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityPage(
+          onUpdatePassword:
+              ({required currentPassword, required newPassword}) async {
+                throw StateError('password service unavailable');
+              },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('current-password')),
+      'OldPass123!',
+    );
+    await tester.enterText(
+      find.byKey(const Key('new-password')),
+      'NewPass123!',
+    );
+    await tester.enterText(
+      find.byKey(const Key('confirm-password')),
+      'NewPass123!',
+    );
+    final submitButton = find.byKey(const Key('submit-password'));
+    await tester.ensureVisible(submitButton);
+    await tester.tap(submitButton);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Gagal memperbarui password:'), findsOneWidget);
+    expect(find.text('Keamanan Akun'), findsOneWidget);
   });
 
   test('cropToSquareJpeg crops non-square image into 1:1 JPEG', () {

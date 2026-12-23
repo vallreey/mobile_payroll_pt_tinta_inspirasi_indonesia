@@ -355,7 +355,7 @@ class PayrollData {
 
   static num? _numValue(Object? value) {
     if (value == null) return null;
-    if (value is num) return value;
+    if (value is num && value >= 0) return value;
     final parsed = num.tryParse(value.toString());
     if (parsed != null && parsed >= 0) return parsed;
     throw const FormatException('Nilai gaji pokok tidak valid.');

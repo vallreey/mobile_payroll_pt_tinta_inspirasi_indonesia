@@ -103,6 +103,41 @@ void main() {
   });
 
   group('AttendancePage & Scan flow', () {
+    testWidgets('shows load failure and recovers after retry', (
+      WidgetTester tester,
+    ) async {
+      var loadAttempts = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AttendancePage(
+              onLoadData: () async {
+                loadAttempts++;
+                if (loadAttempts == 1) {
+                  throw StateError('attendance backend unavailable');
+                }
+                return buildOverview();
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Data absensi tidak dapat dimuat'), findsOneWidget);
+      expect(
+        find.textContaining('attendance backend unavailable'),
+        findsOneWidget,
+      );
+      expect(loadAttempts, 1);
+
+      await tester.tap(find.text('Coba Lagi'));
+      await tester.pumpAndSettle();
+
+      expect(loadAttempts, 2);
+      expect(find.text('Status Kehadiran'), findsOneWidget);
+    });
+
     testWidgets(
       'renders Absensi hub and completes Check-in -> Detect -> Success flow',
       (WidgetTester tester) async {

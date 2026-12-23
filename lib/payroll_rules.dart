@@ -302,7 +302,7 @@ int _intValue(Object? value, String field) {
 }
 
 num _numValue(Object? value, String field) {
-  if (value is num) return value;
+  if (value is num && value >= 0) return value;
   final parsed = num.tryParse(value?.toString() ?? '');
   if (parsed != null && parsed >= 0) return parsed;
   throw FormatException('Nilai $field harus berupa angka non-negatif.');
