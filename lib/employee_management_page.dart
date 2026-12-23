@@ -67,6 +67,51 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
       return;
     }
 
+    if (action == 'manage_role') {
+      final role = await showDialog<String>(
+        context: context,
+        builder: (context) => _EmployeeRoleDialog(
+          employeeName: employee.name,
+          currentRole: employee.role,
+        ),
+      );
+      if (!mounted || role == null || role == employee.role) return;
+      try {
+        await EmployeeManagementActions.updateRole(
+          employeeId: employee.id,
+          role: role,
+        );
+        if (!mounted) return;
+        _showMessage('Role ${employee.name} berhasil diperbarui.');
+        _reload();
+      } catch (error) {
+        if (!mounted) return;
+        _showMessage('Gagal memperbarui role: $error');
+      }
+      return;
+    }
+
+    if (action == 'change_password') {
+      final password = await showDialog<String>(
+        context: context,
+        builder: (context) =>
+            _EmployeePasswordDialog(employeeName: employee.name),
+      );
+      if (!mounted || password == null) return;
+      try {
+        await EmployeeManagementActions.updatePassword(
+          employeeId: employee.id,
+          password: password,
+        );
+        if (!mounted) return;
+        _showMessage('Password ${employee.name} berhasil diperbarui.');
+      } catch (error) {
+        if (!mounted) return;
+        _showMessage('Gagal memperbarui password: $error');
+      }
+      return;
+    }
+
     if (action != 'deactivate') return;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -708,7 +753,7 @@ class EmployeeManagementData {
         .order('nama_lengkap', ascending: true);
     final userRows = await client
         .from('tbl_pengguna')
-        .select('id_pengguna,email,status')
+        .select('id_pengguna,email,status,role')
         .order('id_pengguna', ascending: true);
     final departmentRows = await client
         .from('tbl_departemen')
@@ -717,13 +762,16 @@ class EmployeeManagementData {
 
     final emailByUserId = <int, String>{};
     final accountStatusByUserId = <int, String>{};
+    final roleByUserId = <int, String>{};
     for (final row in userRows) {
       final id = _intValue(row['id_pengguna']);
       final email = row['email']?.toString();
       final status = row['status']?.toString();
+      final role = row['role']?.toString();
       if (id != null) {
         if (email != null) emailByUserId[id] = email;
         if (status != null) accountStatusByUserId[id] = status;
+        if (role != null) roleByUserId[id] = role;
       }
     }
 
@@ -745,6 +793,7 @@ class EmployeeManagementData {
             email: emailByUserId[_intValue(row['id_pengguna'])],
             accountStatus:
                 accountStatusByUserId[_intValue(row['id_pengguna'])] ?? '',
+            role: roleByUserId[_intValue(row['id_pengguna'])] ?? 'karyawan',
             department: departmentById[_intValue(row['id_departemen'])],
           ),
         )
@@ -773,6 +822,7 @@ class EmployeeRecord {
     required this.position,
     required this.department,
     required this.email,
+    required this.role,
     required this.joinDate,
     required this.gender,
     required this.employmentStatus,
@@ -787,6 +837,7 @@ class EmployeeRecord {
   final String? position;
   final String? department;
   final String? email;
+  final String role;
   final String? joinDate;
   final String? gender;
   final String employmentStatus;
@@ -797,6 +848,7 @@ class EmployeeRecord {
     Map<String, dynamic> row, {
     required String? email,
     required String accountStatus,
+    required String role,
     required String? department,
   }) {
     return EmployeeRecord(
@@ -807,6 +859,7 @@ class EmployeeRecord {
       position: row['jabatan']?.toString(),
       department: department,
       email: email,
+      role: role,
       joinDate: row['tanggal_masuk']?.toString(),
       gender: row['jenis_kelamin']?.toString(),
       employmentStatus: row['status_kepegawaian']?.toString() ?? '',
@@ -1021,6 +1074,11 @@ class _EmployeeCard extends StatelessWidget {
               letterSpacing: 0.2,
             ),
           ),
+          const SizedBox(height: 4),
+          Text(
+            'Role: ${_roleLabel(employee.role)}',
+            style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+          ),
           if (employee.email != null) ...[
             const SizedBox(height: 4),
             Text(
@@ -1056,6 +1114,28 @@ class _EmployeeCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (employee.role != 'super_admin') ...[
+                    const PopupMenuItem(
+                      value: 'manage_role',
+                      child: Row(
+                        children: [
+                          Icon(Icons.manage_accounts_outlined, size: 18),
+                          SizedBox(width: 9),
+                          Text('Atur Role'),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'change_password',
+                      child: Row(
+                        children: [
+                          Icon(Icons.lock_reset_outlined, size: 18),
+                          SizedBox(width: 9),
+                          Text('Ubah Password'),
+                        ],
+                      ),
+                    ),
+                  ],
                   const PopupMenuDivider(),
                   PopupMenuItem(
                     value: 'deactivate',
@@ -1105,6 +1185,170 @@ class _EmployeeCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+String _roleLabel(String role) => switch (role) {
+  'super_admin' => 'Super Admin',
+  'hrd' => 'HRD',
+  'supervisor' => 'Supervisor',
+  'direktur' => 'Direktur',
+  _ => 'Karyawan',
+};
+
+class _EmployeeRoleDialog extends StatefulWidget {
+  const _EmployeeRoleDialog({
+    required this.employeeName,
+    required this.currentRole,
+  });
+
+  final String employeeName;
+  final String currentRole;
+
+  @override
+  State<_EmployeeRoleDialog> createState() => _EmployeeRoleDialogState();
+}
+
+class _EmployeeRoleDialogState extends State<_EmployeeRoleDialog> {
+  late String _role = widget.currentRole;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Atur role karyawan'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.employeeName),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _role == 'super_admin' ? 'karyawan' : _role,
+            decoration: const InputDecoration(labelText: 'Role'),
+            items: [
+              for (final role in EmployeeManagementActions.roles)
+                DropdownMenuItem(value: role, child: Text(_roleLabel(role))),
+            ],
+            onChanged: (role) {
+              if (role != null) setState(() => _role = role);
+            },
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _role),
+          child: const Text('Simpan'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmployeePasswordDialog extends StatefulWidget {
+  const _EmployeePasswordDialog({required this.employeeName});
+
+  final String employeeName;
+
+  @override
+  State<_EmployeePasswordDialog> createState() =>
+      _EmployeePasswordDialogState();
+}
+
+class _EmployeePasswordDialogState extends State<_EmployeePasswordDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _passwordController = TextEditingController();
+  final _confirmationController = TextEditingController();
+  bool _isPasswordVisible = false;
+  bool _isConfirmationVisible = false;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmationController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Ubah password karyawan'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.employeeName),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _passwordController,
+              obscureText: !_isPasswordVisible,
+              decoration: InputDecoration(
+                labelText: 'Password baru',
+                suffixIcon: IconButton(
+                  tooltip: _isPasswordVisible
+                      ? 'Sembunyikan password'
+                      : 'Tampilkan password',
+                  onPressed: () =>
+                      setState(() => _isPasswordVisible = !_isPasswordVisible),
+                  icon: Icon(
+                    _isPasswordVisible
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                ),
+              ),
+              validator: (value) => value == null || value.length < 8
+                  ? 'Password minimal 8 karakter.'
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _confirmationController,
+              obscureText: !_isConfirmationVisible,
+              decoration: InputDecoration(
+                labelText: 'Konfirmasi password',
+                suffixIcon: IconButton(
+                  tooltip: _isConfirmationVisible
+                      ? 'Sembunyikan password'
+                      : 'Tampilkan password',
+                  onPressed: () => setState(
+                    () => _isConfirmationVisible = !_isConfirmationVisible,
+                  ),
+                  icon: Icon(
+                    _isConfirmationVisible
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                ),
+              ),
+              validator: (value) => value != _passwordController.text
+                  ? 'Konfirmasi password tidak cocok.'
+                  : null,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState!.validate()) {
+              Navigator.pop(context, _passwordController.text);
+            }
+          },
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }
