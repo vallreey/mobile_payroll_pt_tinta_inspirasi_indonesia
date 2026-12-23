@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'employee_document_service.dart';
@@ -16,6 +17,7 @@ class EmployeeDetailPage extends StatefulWidget {
 class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
   late Future<EmployeeDetailData> _employee;
   bool _isDeactivating = false;
+  bool _isUpdatingSalary = false;
   final Set<String> _uploadingDocumentTypes = {};
 
   @override
@@ -67,6 +69,71 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
       _showMessage('Gagal menonaktifkan karyawan: $error');
     } finally {
       if (mounted) setState(() => _isDeactivating = false);
+    }
+  }
+
+  Future<void> _editBaseSalary(EmployeeDetailData employee) async {
+    final controller = TextEditingController(
+      text: (employee.baseSalary ?? 0).round().toString(),
+    );
+    final formKey = GlobalKey<FormState>();
+    final newSalary = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ubah Gaji Pokok'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(
+              labelText: 'Gaji pokok per bulan (Rp)',
+              prefixText: 'Rp ',
+            ),
+            validator: (value) {
+              final salary = int.tryParse(value ?? '');
+              if (salary == null || salary <= 0) {
+                return 'Masukkan gaji lebih dari Rp0.';
+              }
+              return null;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(context, int.parse(controller.text));
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (newSalary == null || !mounted) return;
+    setState(() => _isUpdatingSalary = true);
+    try {
+      await EmployeeManagementActions.updateBaseSalary(
+        employeeId: employee.id,
+        baseSalary: newSalary,
+      );
+      if (!mounted) return;
+      setState(() => _employee = EmployeeDetailData.load(widget.employeeId));
+      _showMessage('Gaji pokok berhasil diperbarui.');
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Gagal memperbarui gaji pokok: $error');
+    } finally {
+      if (mounted) setState(() => _isUpdatingSalary = false);
     }
   }
 
@@ -180,6 +247,19 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
                     employee.bankAccountHolder,
                   ),
                 ],
+                action: TextButton.icon(
+                  onPressed: _isUpdatingSalary
+                      ? null
+                      : () => _editBaseSalary(employee),
+                  icon: _isUpdatingSalary
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Ubah'),
+                ),
               ),
               const SizedBox(height: 14),
               _buildDocumentsSection(employee),
@@ -323,6 +403,7 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
     required String title,
     required IconData icon,
     required List<_DetailRow> rows,
+    Widget? action,
   }) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
@@ -337,14 +418,17 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
             children: [
               Icon(icon, size: 19, color: const Color(0xFF2563EB)),
               const SizedBox(width: 9),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Color(0xFF172554),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: Color(0xFF172554),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
+              ?action,
             ],
           ),
           const SizedBox(height: 8),

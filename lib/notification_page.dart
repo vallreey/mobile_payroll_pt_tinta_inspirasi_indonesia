@@ -7,6 +7,8 @@ class NotificationsPage extends StatefulWidget {
   const NotificationsPage({
     required this.notifications,
     required this.isSuperAdmin,
+    this.payrollNotifications = const [],
+    this.onOpenPayroll,
     this.showAnnouncements = true,
     this.announcementData,
     this.onClose,
@@ -15,6 +17,8 @@ class NotificationsPage extends StatefulWidget {
 
   final List<AttendanceRecord> notifications;
   final bool isSuperAdmin;
+  final List<PayrollNotificationRecord> payrollNotifications;
+  final VoidCallback? onOpenPayroll;
   final bool showAnnouncements;
   final Future<AnnouncementData>? announcementData;
   final VoidCallback? onClose;
@@ -54,6 +58,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (!widget.showAnnouncements) {
       return _buildContent(
         announcements: const [],
+        payrollNotifications: const [],
         isLoading: false,
         announcementError: null,
       );
@@ -62,6 +67,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       future: _announcements,
       builder: (context, snapshot) => _buildContent(
         announcements: snapshot.data?.items ?? const [],
+        payrollNotifications: widget.payrollNotifications,
         isLoading: !snapshot.hasData && !snapshot.hasError,
         announcementError: snapshot.error,
       ),
@@ -70,6 +76,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   Widget _buildContent({
     required List<AnnouncementRecord> announcements,
+    required List<PayrollNotificationRecord> payrollNotifications,
     required bool isLoading,
     required Object? announcementError,
   }) {
@@ -78,6 +85,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
         _NotificationItem.attendance(record),
       for (final announcement in announcements)
         _NotificationItem.announcement(announcement),
+      for (final notification in payrollNotifications)
+        _NotificationItem.payroll(notification),
     ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final visibleItems = _showAll
         ? items
@@ -173,12 +182,16 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           record: record,
                           isSuperAdmin: widget.isSuperAdmin,
                         )
-                      else
+                      else if (visibleItems[index].announcement
+                          case final announcement?)
                         _AnnouncementNotificationRow(
-                          announcement: visibleItems[index].announcement!,
-                          onTap: () => _showAnnouncement(
-                            visibleItems[index].announcement!,
-                          ),
+                          announcement: announcement,
+                          onTap: () => _showAnnouncement(announcement),
+                        )
+                      else
+                        _PayrollNotificationRow(
+                          notification: visibleItems[index].payroll!,
+                          onTap: widget.onOpenPayroll,
                         ),
                     ],
                   ],
@@ -250,15 +263,24 @@ class _NotificationItem {
   _NotificationItem.attendance(AttendanceRecord record)
     : attendance = record,
       announcement = null,
+      payroll = null,
       createdAt = DateTime.tryParse(record.date) ?? DateTime(1970);
 
   _NotificationItem.announcement(AnnouncementRecord value)
     : attendance = null,
       announcement = value,
+      payroll = null,
       createdAt = value.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+
+  _NotificationItem.payroll(PayrollNotificationRecord value)
+    : attendance = null,
+      announcement = null,
+      payroll = value,
+      createdAt = value.createdAt;
 
   final AttendanceRecord? attendance;
   final AnnouncementRecord? announcement;
+  final PayrollNotificationRecord? payroll;
   final DateTime createdAt;
 }
 
@@ -370,6 +392,86 @@ class _AnnouncementNotificationRow extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             const Icon(Icons.chevron_right, color: Color(0xFF94A3B8)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PayrollNotificationRow extends StatelessWidget {
+  const _PayrollNotificationRow({
+    required this.notification,
+    required this.onTap,
+  });
+
+  final PayrollNotificationRecord notification;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2, right: 10),
+              child: Icon(
+                Icons.receipt_long_outlined,
+                size: 18,
+                color: _NotificationsPageState._blue,
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          notification.title,
+                          style: const TextStyle(
+                            color: _NotificationsPageState._navy,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const _NotificationCategory(label: 'Slip Gaji'),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    notification.message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF475569),
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    _NotificationsPageState._formatDate(notification.createdAt),
+                    style: const TextStyle(
+                      color: _NotificationsPageState._muted,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (onTap != null) ...[
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right, color: Color(0xFF94A3B8)),
+            ],
           ],
         ),
       ),

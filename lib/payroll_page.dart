@@ -11,11 +11,20 @@ class PayrollManagementPage extends StatefulWidget {
   const PayrollManagementPage({
     required this.onBack,
     this.onLoadPayroll,
+    this.onSendSlip,
+    this.onMarkPaid,
+    this.onApproveRequest,
+    this.onRejectRequest,
     super.key,
   });
 
   final VoidCallback onBack;
   final Future<PayrollData> Function({required DateTime month})? onLoadPayroll;
+  final Future<DateTime> Function(int payrollId)? onSendSlip;
+  final Future<DateTime> Function(int payrollId)? onMarkPaid;
+  final Future<int> Function(int requestId)? onApproveRequest;
+  final Future<void> Function(int requestId, {required String reason})?
+  onRejectRequest;
 
   @override
   State<PayrollManagementPage> createState() => _PayrollManagementPageState();
@@ -34,6 +43,7 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
   String _search = '';
   bool _showSettings = false;
   bool _submittingPayroll = false;
+  int? _updatingPayrollId;
 
   @override
   void initState() {
@@ -193,6 +203,10 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
           const SizedBox(height: 16),
           _buildPayrollBanner(data),
           const SizedBox(height: 12),
+          if (data.requests.isNotEmpty) ...[
+            _buildRequests(data),
+            const SizedBox(height: 16),
+          ],
           FilledButton.icon(
             onPressed: unsavedPayrollCount > 0 && !_submittingPayroll
                 ? () => _submitPayroll(data)
@@ -210,13 +224,15 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
               _submittingPayroll
                   ? 'Mengajukan penggajian...'
                   : unsavedPayrollCount > 0
-                  ? 'Ajukan penggajian $unsavedPayrollCount karyawan'
-                  : 'Tidak ada slip baru untuk diajukan',
+                  ? 'Ajukan payroll massal untuk $unsavedPayrollCount karyawan'
+                  : 'Tidak ada payroll massal baru',
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            'Data gaji, aturan, absensi disetujui, cuti disetujui, dan slip tersimpan dimuat dari Supabase. Pengajuan baru menunggu persetujuan.',
+            'Pengajuan payroll massal ini terpisah dari permintaan manual karyawan. '
+            'Nominal dihitung dari gaji, aturan, absensi, dan cuti yang disetujui; '
+            'hasilnya menunggu persetujuan di menu Persetujuan.',
             style: const TextStyle(color: _muted, fontSize: 10),
           ),
           const SizedBox(height: 22),
@@ -272,6 +288,190 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
       );
     } finally {
       if (mounted) setState(() => _submittingPayroll = false);
+    }
+  }
+
+  Future<void> _sendSavedSlip(PayrollSavedRecord record) async {
+    await _performSavedPayrollAction(
+      record: record,
+      action: () =>
+          widget.onSendSlip?.call(record.id) ??
+          PayrollData.sendSlipNotification(record.id),
+      successMessage: 'Slip gaji berhasil dikirim ke karyawan.',
+    );
+  }
+
+  Future<void> _markSavedPayrollAsPaid(PayrollSavedRecord record) async {
+    await _performSavedPayrollAction(
+      record: record,
+      action: () =>
+          widget.onMarkPaid?.call(record.id) ??
+          PayrollData.markAsPaid(record.id),
+      successMessage: 'Penggajian berhasil ditandai sudah dibayar.',
+    );
+  }
+
+  Future<void> _performSavedPayrollAction({
+    required PayrollSavedRecord record,
+    required Future<DateTime> Function() action,
+    required String successMessage,
+  }) async {
+    setState(() => _updatingPayrollId = record.id);
+    try {
+      await action();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(successMessage)));
+      _reload();
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Aksi penggajian gagal: ${error.message}')),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Aksi penggajian gagal: $error')));
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Aksi penggajian gagal: $error')));
+    } finally {
+      if (mounted) setState(() => _updatingPayrollId = null);
+    }
+  }
+
+  Widget _buildRequests(PayrollData data) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Pengajuan Gaji Manual dari Karyawan (${data.requests.length})',
+          style: const TextStyle(
+            color: _ink,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final request in data.requests) ...[
+          _PayrollRequestCard(
+            request: request,
+            employeeName:
+                data.employees
+                    .where((employee) => employee.id == request.employeeId)
+                    .firstOrNull
+                    ?.name ??
+                'Karyawan #${request.employeeId}',
+            onApprove: () => _approveRequest(request),
+            onReject: () => _rejectRequest(request),
+            isProcessing: _updatingPayrollId == -request.id,
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _approveRequest(PayrollRequestRecord request) async {
+    setState(() => _updatingPayrollId = -request.id);
+    try {
+      final payrollId =
+          await widget.onApproveRequest?.call(request.id) ??
+          await PayrollData.approveManualPayrollRequest(request.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Pengajuan disetujui. Slip #$payrollId sudah dibuat; '
+            'buka detail payroll untuk mengirimnya.',
+          ),
+        ),
+      );
+      setState(() => _selectedMonth = DateTime(request.year, request.month));
+      _reload();
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyetujui pengajuan: ${error.message}')),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyetujui pengajuan: $error')),
+      );
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyetujui pengajuan: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _updatingPayrollId = null);
+    }
+  }
+
+  Future<void> _rejectRequest(PayrollRequestRecord request) async {
+    final controller = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tolak pengajuan gaji?'),
+        content: TextField(
+          controller: controller,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Alasan penolakan',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = controller.text.trim();
+              if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Tolak'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (reason == null || !mounted) return;
+
+    setState(() => _updatingPayrollId = -request.id);
+    try {
+      final rejecter = widget.onRejectRequest;
+      if (rejecter == null) {
+        await PayrollData.rejectManualPayrollRequest(
+          request.id,
+          reason: reason,
+        );
+      } else {
+        await rejecter(request.id, reason: reason);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Pengajuan gaji ditolak.')));
+      _reload();
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menolak pengajuan: ${error.message}')),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menolak pengajuan: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _updatingPayrollId = null);
     }
   }
 
@@ -567,7 +767,7 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
     if (savedRecord != null) {
       showDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: Text(employee.name),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -599,11 +799,48 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
                 'Status: ${_payrollStatusLabel(savedRecord.status)}',
                 style: const TextStyle(color: _muted, fontSize: 11),
               ),
+              if (savedRecord.paymentDate != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Dibayar: ${_dateLabel(savedRecord.paymentDate!)}',
+                  style: const TextStyle(color: _muted, fontSize: 11),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Text(
+                savedRecord.slipSentAt == null
+                    ? 'Slip belum dikirim'
+                    : 'Slip dikirim: ${_dateLabel(savedRecord.slipSentAt!)}',
+                style: const TextStyle(color: _muted, fontSize: 11),
+              ),
             ],
           ),
           actions: [
+            if ((savedRecord.status == 'approved' ||
+                    savedRecord.status == 'paid') &&
+                savedRecord.slipSentAt == null)
+              TextButton.icon(
+                onPressed: _updatingPayrollId == savedRecord.id
+                    ? null
+                    : () {
+                        Navigator.pop(dialogContext);
+                        _sendSavedSlip(savedRecord);
+                      },
+                icon: const Icon(Icons.send_outlined),
+                label: const Text('Kirim Slip'),
+              ),
+            if (savedRecord.status == 'approved')
+              FilledButton.tonal(
+                onPressed: _updatingPayrollId == savedRecord.id
+                    ? null
+                    : () {
+                        Navigator.pop(dialogContext);
+                        _markSavedPayrollAsPaid(savedRecord);
+                      },
+                child: const Text('Tandai Dibayar'),
+              ),
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Tutup'),
             ),
           ],
@@ -865,6 +1102,106 @@ class _PayrollSummaryCard extends StatelessWidget {
               color: _PayrollManagementPageState._muted,
               fontSize: 9,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PayrollRequestCard extends StatelessWidget {
+  const _PayrollRequestCard({
+    required this.request,
+    required this.employeeName,
+    required this.onApprove,
+    required this.onReject,
+    required this.isProcessing,
+  });
+
+  final PayrollRequestRecord request;
+  final String employeeName;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
+  final bool isProcessing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: _PayrollManagementPageState._border),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.request_quote_outlined,
+                color: Color(0xFF7E22CE),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  employeeName,
+                  style: const TextStyle(
+                    color: _PayrollManagementPageState._ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                '${_PayrollManagementPageState._monthName(request.month)} '
+                '${request.year}',
+                style: const TextStyle(
+                  color: _PayrollManagementPageState._muted,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            'Diajukan ${_PayrollManagementPageState._dateLabel(request.submittedAt)}',
+            style: const TextStyle(
+              color: _PayrollManagementPageState._muted,
+              fontSize: 10,
+            ),
+          ),
+          if (request.note?.isNotEmpty ?? false) ...[
+            const SizedBox(height: 8),
+            Text(
+              request.note!,
+              style: const TextStyle(
+                color: _PayrollManagementPageState._ink,
+                fontSize: 11,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: isProcessing ? null : onReject,
+                  child: const Text('Tolak'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: FilledButton(
+                  onPressed: isProcessing ? null : onApprove,
+                  child: Text(
+                    isProcessing ? 'Memproses...' : 'Setujui & Buat Slip',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
