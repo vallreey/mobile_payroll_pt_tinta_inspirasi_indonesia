@@ -113,11 +113,33 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
 
   void _selectEmployee(TrackedEmployee employee) {
     setState(() => _selectedEmployeeId = employee.id);
+    final record = _data?.latestRecords
+        .where((item) => item.employeeId == employee.id)
+        .firstOrNull;
+    _viewEmployeeLocation(record);
   }
 
   void _viewEmployeeLocation(TrackingRecord? record) {
     if (record == null) {
       _showMessage('Karyawan ini belum memiliki data lokasi.');
+      return;
+    }
+    _mapKey.currentState?.focus(record.latitude, record.longitude);
+  }
+
+  void _recenterMap(TrackingData data) {
+    final selectedEmployeeId = _selectedEmployeeId;
+    final record = selectedEmployeeId == null
+        ? data.latestRecords.firstOrNull
+        : data.latestRecords
+              .where((item) => item.employeeId == selectedEmployeeId)
+              .firstOrNull;
+    if (record == null) {
+      _showMessage(
+        selectedEmployeeId == null
+            ? 'Belum ada data lokasi untuk dipusatkan.'
+            : 'Karyawan ini belum memiliki data lokasi.',
+      );
       return;
     }
     _mapKey.currentState?.focus(record.latitude, record.longitude);
@@ -660,6 +682,19 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
                         tooltip: 'Layar penuh',
                         onPressed: () => _showFullMap(points),
                         icon: const Icon(Icons.fullscreen, color: _navy),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      child: IconButton(
+                        tooltip: 'Pusatkan lokasi',
+                        onPressed: () => _recenterMap(data),
+                        icon: const Icon(Icons.my_location, color: _blue),
                       ),
                     ),
                   ),
