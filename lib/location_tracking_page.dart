@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'employee_location_tracking_service.dart';
+
 class LocationTrackingPage extends StatefulWidget {
   const LocationTrackingPage({
     super.key,
@@ -86,8 +88,8 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
           latitude: record.latitude,
           longitude: record.longitude,
           title: employeeNames[record.employeeId] ?? 'Karyawan',
-          description: record.locationDescription,
-          kind: 'tracking',
+          description: record.displayDescription,
+          kind: record.isSimulation ? 'simulation' : 'tracking',
           employeeId: record.employeeId,
         ),
       for (final goal in data.goals)
@@ -650,6 +652,18 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
                   icon: const Icon(Icons.add_location, size: 17),
                   label: const Text('Tambah tujuan'),
                 ),
+                OutlinedButton.icon(
+                  onPressed: data.employees.isEmpty
+                      ? null
+                      : () => _simulateTrackingRoute(data),
+                  icon: const Icon(Icons.route_outlined, size: 17),
+                  label: const Text('Simulasikan rute'),
+                ),
+                TextButton.icon(
+                  onPressed: _deleteSimulatedTracking,
+                  icon: const Icon(Icons.delete_outline, size: 17),
+                  label: const Text('Hapus simulasi'),
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -657,6 +671,9 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
               'Ketuk peta untuk memilih titik lokasi.',
               style: TextStyle(color: _muted, fontSize: 11),
             ),
+            const SizedBox(height: 10),
+          ] else if (data.currentEmployeeId != null) ...[
+            _buildTrackingControls(data),
             const SizedBox(height: 10),
           ],
           ClipRRect(
@@ -723,6 +740,150 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
         ],
       ),
     );
+  }
+
+  Widget _buildTrackingControls(TrackingData data) {
+    final service = EmployeeLocationTrackingService.instance;
+    return ValueListenableBuilder<bool>(
+      valueListenable: service.isTracking,
+      builder: (context, isTracking, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FilledButton.icon(
+            onPressed: () => _toggleEmployeeTracking(data, service),
+            icon: Icon(
+              isTracking ? Icons.stop_circle_outlined : Icons.my_location,
+            ),
+            label: Text(
+              isTracking ? 'Berhenti berbagi lokasi' : 'Mulai berbagi lokasi',
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: isTracking ? const Color(0xFFB91C1C) : _blue,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            isTracking
+                ? 'Lokasi diperbarui saat aplikasi berjalan di latar. Notifikasi mengikuti izin sistem.'
+                : 'Pelacakan hanya dimulai setelah Anda memberi izin dan menekan tombol ini.',
+            style: const TextStyle(color: _muted, fontSize: 11),
+          ),
+          ValueListenableBuilder<String?>(
+            valueListenable: service.errorMessage,
+            builder: (context, error, _) => error == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      error,
+                      style: const TextStyle(
+                        color: Color(0xFFB91C1C),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+          ),
+          ValueListenableBuilder<String?>(
+            valueListenable: service.warningMessage,
+            builder: (context, warning, _) => warning == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      warning,
+                      style: const TextStyle(
+                        color: Color(0xFF92400E),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _toggleEmployeeTracking(
+    TrackingData data,
+    EmployeeLocationTrackingService service,
+  ) async {
+    try {
+      if (service.isTracking.value) {
+        await service.stop();
+        if (mounted) _showMessage('Berbagi lokasi dihentikan.');
+      } else {
+        await service.start(data.currentEmployeeId!);
+        if (mounted) _showMessage('Berbagi lokasi dimulai.');
+      }
+    } catch (error) {
+      if (mounted) _showMessage('Gagal mengubah tracking lokasi: $error');
+    }
+  }
+
+  Future<void> _simulateTrackingRoute(TrackingData data) async {
+    final employee =
+        data.employees
+            .where((item) => item.id == _selectedEmployeeId)
+            .firstOrNull ??
+        data.employees.first;
+    final lastPoint = data.latestRecords
+        .where((record) => record.employeeId == employee.id)
+        .firstOrNull;
+    final simulationId = DateTime.now().millisecondsSinceEpoch.toRadixString(
+      36,
+    );
+    final route = TrackingData.simulatedRoute(
+      employeeId: employee.id,
+      startLatitude: lastPoint?.latitude ?? -7.4243,
+      startLongitude: lastPoint?.longitude ?? 109.2302,
+      simulationId: simulationId,
+    );
+    try {
+      await Supabase.instance.client
+          .from('tbl_tracking_lokasi')
+          .insert(route.map((record) => record.toInsertMap()).toList());
+      if (!mounted) return;
+      setState(() => _selectedEmployeeId = employee.id);
+      _showMessage('Rute simulasi berhasil dibuat untuk ${employee.name}.');
+      await _refresh();
+    } catch (error) {
+      if (mounted) _showMessage('Gagal membuat simulasi: $error');
+    }
+  }
+
+  Future<void> _deleteSimulatedTracking() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus data simulasi?'),
+        content: const Text(
+          'Semua titik bertanda SIMULASI pada tracking lokasi akan dihapus. '
+          'Data lokasi asli tidak akan berubah.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await Supabase.instance.client
+          .from('tbl_tracking_lokasi')
+          .delete()
+          .like('keterangan', '[SIMULASI:%');
+      if (!mounted) return;
+      _showMessage('Data simulasi berhasil dihapus.');
+      await _refresh();
+    } catch (error) {
+      if (mounted) _showMessage('Gagal menghapus data simulasi: $error');
+    }
   }
 
   Future<void> _showFullMap(List<MapPoint> points) {
@@ -822,9 +983,9 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
                   ),
                 ),
                 Text(
-                  record.locationDescription.isEmpty
+                  record.displayDescription.isEmpty
                       ? 'Lokasi GPS diterima'
-                      : record.locationDescription,
+                      : record.displayDescription,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: _muted, fontSize: 11),
@@ -833,7 +994,14 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
             ),
           ),
           const SizedBox(width: 8),
-          _statusBadge(record.isRecent ? 'Baru' : 'Data lama', record.isRecent),
+          _statusBadge(
+            record.isSimulation
+                ? 'Simulasi'
+                : record.isRecent
+                ? 'Baru'
+                : 'Data lama',
+            record.isRecent,
+          ),
         ],
       ),
     );
@@ -868,7 +1036,11 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
               ),
               if (record != null)
                 _statusBadge(
-                  record.isRecent ? 'Live' : 'Data lama',
+                  record.isSimulation
+                      ? 'Simulasi'
+                      : record.isRecent
+                      ? 'Live'
+                      : 'Data lama',
                   record.isRecent,
                 ),
             ],
@@ -916,9 +1088,9 @@ class _LocationTrackingPageState extends State<LocationTrackingPage> {
             const SizedBox(height: 16),
             _detailValue(
               'Tujuan',
-              record == null || record.locationDescription.isEmpty
+              record == null || record.displayDescription.isEmpty
                   ? '—'
-                  : record.locationDescription,
+                  : record.displayDescription,
             ),
             const SizedBox(height: 10),
             _detailValue(
@@ -1222,6 +1394,7 @@ class TrackingData {
     required this.goals,
     required this.savedLocations,
     required this.profileId,
+    required this.currentEmployeeId,
   });
 
   final List<TrackedEmployee> employees;
@@ -1229,6 +1402,7 @@ class TrackingData {
   final List<TrackingGoal> goals;
   final List<SavedLocation> savedLocations;
   final int? profileId;
+  final int? currentEmployeeId;
 
   static Future<TrackingData> load(bool isSuperAdmin) async {
     final client = Supabase.instance.client;
@@ -1255,18 +1429,8 @@ class TrackingData {
         .order('waktu', ascending: false)
         .limit(500);
     final employeeIds = employees.map((employee) => employee.id).toSet();
-    final attendanceRows = await client
-        .from('tbl_absensi')
-        .select(
-          'id_karyawan,tanggal,jam_masuk,jam_keluar,lat_masuk,long_masuk,'
-          'lat_keluar,long_keluar,nama_lokasi,keterangan',
-        )
-        .order('tanggal', ascending: false)
-        .order('jam_masuk', ascending: false)
-        .limit(500);
     final latestRecords = latestRecordsFromRows(
       trackingRows: trackingRows,
-      attendanceRows: attendanceRows,
       employeeIds: employeeIds,
     );
 
@@ -1303,6 +1467,10 @@ class TrackingData {
         .eq('auth_id', user.id)
         .maybeSingle();
     final profileId = profile == null ? null : _toInt(profile['id_pengguna']);
+    final currentEmployeeId = employees
+        .where((employee) => employee.userId == profileId)
+        .firstOrNull
+        ?.id;
 
     return TrackingData(
       employees: employees,
@@ -1310,12 +1478,12 @@ class TrackingData {
       goals: goals,
       savedLocations: savedLocations,
       profileId: profileId,
+      currentEmployeeId: currentEmployeeId,
     );
   }
 
   static List<TrackingRecord> latestRecordsFromRows({
     required Iterable<Map<String, dynamic>> trackingRows,
-    required Iterable<Map<String, dynamic>> attendanceRows,
     required Set<int> employeeIds,
   }) {
     final latestByEmployee = <int, TrackingRecord>{};
@@ -1337,49 +1505,52 @@ class TrackingData {
     for (final row in trackingRows) {
       final latitude = _toDouble(row['latitude']);
       final longitude = _toDouble(row['longitude']);
-      if (latitude == null || longitude == null) continue;
-      consider(TrackingRecord.fromMap(row));
-    }
-
-    for (final row in attendanceRows) {
-      final employeeId = _toInt(row['id_karyawan']);
-      if (employeeId == null || !employeeIds.contains(employeeId)) continue;
-
-      final date = row['tanggal']?.toString();
-      final locationDescription =
-          row['nama_lokasi']?.toString() ?? row['keterangan']?.toString() ?? '';
-      for (final (timeKey, latitudeKey, longitudeKey) in [
-        ('jam_masuk', 'lat_masuk', 'long_masuk'),
-        ('jam_keluar', 'lat_keluar', 'long_keluar'),
-      ]) {
-        final latitude = _toDouble(row[latitudeKey]);
-        final longitude = _toDouble(row[longitudeKey]);
-        final recordedAt = DateTime.tryParse(
-          '${date ?? ''}T${row[timeKey]?.toString() ?? ''}',
-        );
-        if (latitude == null ||
-            longitude == null ||
-            recordedAt == null ||
-            latitude < -90 ||
-            latitude > 90 ||
-            longitude < -180 ||
-            longitude > 180) {
-          continue;
-        }
-        consider(
-          TrackingRecord(
-            employeeId: employeeId,
-            latitude: latitude,
-            longitude: longitude,
-            locationDescription: locationDescription,
-            recordedAt: recordedAt,
-          ),
-        );
+      final record = TrackingRecord.fromMap(row);
+      if (latitude == null ||
+          longitude == null ||
+          record.isAttendanceBreadcrumb) {
+        continue;
       }
+      consider(record);
     }
 
     return latestByEmployee.values.toList(growable: false)
       ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+  }
+
+  static List<TrackingRecord> simulatedRoute({
+    required int employeeId,
+    required double startLatitude,
+    required double startLongitude,
+    required String simulationId,
+    DateTime? now,
+  }) {
+    const offsets = <(double, double)>[
+      (0, 0),
+      (0.0012, 0.0007),
+      (0.0024, 0.0016),
+      (0.0031, 0.0028),
+      (0.0022, 0.0040),
+      (0.0007, 0.0047),
+      (-0.0005, 0.0037),
+      (-0.0014, 0.0024),
+      (-0.0008, 0.0011),
+      (0.0001, 0.0002),
+    ];
+    final startedAt = now ?? DateTime.now();
+    return [
+      for (var index = 0; index < offsets.length; index++)
+        TrackingRecord(
+          employeeId: employeeId,
+          latitude: startLatitude + offsets[index].$1,
+          longitude: startLongitude + offsets[index].$2,
+          locationDescription: '[SIMULASI:$simulationId] Titik ${index + 1}',
+          recordedAt: startedAt.subtract(
+            Duration(minutes: (offsets.length - index - 1) * 3),
+          ),
+          isSimulation: true,
+        ),
+    ];
   }
 }
 
@@ -1413,6 +1584,7 @@ class TrackingRecord {
     required this.longitude,
     required this.locationDescription,
     required this.recordedAt,
+    this.isSimulation = false,
   });
 
   final int employeeId;
@@ -1420,9 +1592,17 @@ class TrackingRecord {
   final double longitude;
   final String locationDescription;
   final DateTime recordedAt;
+  final bool isSimulation;
+
+  String get displayDescription =>
+      locationDescription.replaceFirst(RegExp(r'^\[SIMULASI:[^\]]+\]\s*'), '');
 
   bool get isRecent =>
       DateTime.now().difference(recordedAt).inMinutes.abs() < 5;
+
+  bool get isAttendanceBreadcrumb =>
+      locationDescription.startsWith('Check-in di ') ||
+      locationDescription.startsWith('Check-out di ');
 
   String get dateLabel => _formatDate(recordedAt);
   String get timeLabel => _formatTime(recordedAt);
@@ -1440,8 +1620,26 @@ class TrackingRecord {
       longitude: _toDouble(row['longitude']) ?? 0,
       locationDescription: row['keterangan']?.toString() ?? '',
       recordedAt: recordedAt,
+      isSimulation: (row['keterangan']?.toString() ?? '').startsWith(
+        '[SIMULASI:',
+      ),
     );
   }
+
+  Map<String, Object> toInsertMap() => {
+    'id_karyawan': employeeId,
+    'tanggal':
+        '${recordedAt.year.toString().padLeft(4, '0')}-'
+        '${recordedAt.month.toString().padLeft(2, '0')}-'
+        '${recordedAt.day.toString().padLeft(2, '0')}',
+    'waktu':
+        '${recordedAt.hour.toString().padLeft(2, '0')}:'
+        '${recordedAt.minute.toString().padLeft(2, '0')}:'
+        '${recordedAt.second.toString().padLeft(2, '0')}',
+    'latitude': double.parse(latitude.toStringAsFixed(7)),
+    'longitude': double.parse(longitude.toStringAsFixed(7)),
+    'keterangan': locationDescription,
+  };
 }
 
 class EmployeeTrackingHistoryPage extends StatefulWidget {
@@ -1491,7 +1689,10 @@ class _EmployeeTrackingHistoryPageState
         .eq('tanggal', _dateKey(_selectedDate))
         .order('waktu')
         .limit(1000);
-    return rows.map(TrackingRecord.fromMap).toList(growable: false);
+    return rows
+        .map(TrackingRecord.fromMap)
+        .where((record) => !record.isAttendanceBreadcrumb)
+        .toList(growable: false);
   }
 
   Future<void> _chooseDate() async {
@@ -1530,7 +1731,8 @@ class _EmployeeTrackingHistoryPageState
               : 'Kunjungan',
           description:
               '${records[index].timeLabel}'
-              '${records[index].locationDescription.isEmpty ? '' : ' · ${records[index].locationDescription}'}',
+              '${records[index].isSimulation ? ' · Simulasi' : ''}'
+              '${records[index].displayDescription.isEmpty ? '' : ' · ${records[index].displayDescription}'}',
           kind: index == 0
               ? 'start'
               : index == records.length - 1
@@ -1659,7 +1861,7 @@ class _EmployeeTrackingHistoryPageState
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Wrap(
+                Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 16,
                   runSpacing: 8,
@@ -1668,6 +1870,11 @@ class _EmployeeTrackingHistoryPageState
                     _LegendItem(color: Color(0xFFF59E0B), label: 'Kunjungan'),
                     _LegendItem(color: Color(0xFFD13B3B), label: 'Akhir'),
                     _LegendItem(color: Color(0xFF7C3AED), label: 'Live'),
+                    if (records.any((record) => record.isSimulation))
+                      _LegendItem(
+                        color: Color(0xFF9333EA),
+                        label: 'Data simulasi',
+                      ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -1867,9 +2074,18 @@ class _EmployeeTrackingHistoryPageState
                   '${record.longitude.toStringAsFixed(6)}',
                   style: const TextStyle(color: _muted, fontSize: 10),
                 ),
-                if (record.locationDescription.isNotEmpty)
+                if (record.isSimulation)
+                  const Text(
+                    'Data simulasi',
+                    style: TextStyle(
+                      color: Color(0xFF9333EA),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (record.displayDescription.isNotEmpty)
                   Text(
-                    record.locationDescription,
+                    record.displayDescription,
                     style: const TextStyle(color: _muted, fontSize: 10),
                   ),
               ],
@@ -2228,6 +2444,7 @@ const _leafletHtml = '''
     const markerLayer = L.featureGroup().addTo(map);
     const markerColors = {
       tracking: '#2563EB',
+      simulation: '#9333EA',
       goal: '#1E40AF',
       saved: '#12883E',
       selected: '#D13B3B',

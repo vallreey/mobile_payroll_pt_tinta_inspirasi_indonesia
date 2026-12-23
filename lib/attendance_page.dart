@@ -1465,6 +1465,18 @@ class _HistoryRowCard extends StatelessWidget {
                     ),
                   ),
                 ],
+                TextButton.icon(
+                  onPressed: () =>
+                      _showAttendanceLocationDetails(context, record),
+                  style: TextButton.styleFrom(
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.only(top: 5),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    alignment: Alignment.centerLeft,
+                  ),
+                  icon: const Icon(Icons.location_on_outlined, size: 14),
+                  label: const Text('Detail absensi'),
+                ),
               ],
             ),
           ),
@@ -1501,4 +1513,105 @@ class _HistoryRowCard extends StatelessWidget {
       ),
     );
   }
+}
+
+void _showAttendanceLocationDetails(
+  BuildContext context,
+  DailyAttendanceRecord record,
+) {
+  String coordinateLabel(double? latitude, double? longitude) {
+    if (latitude == null || longitude == null) {
+      return 'Koordinat tidak tersedia';
+    }
+    return '${latitude.toStringAsFixed(6)}, ${longitude.toStringAsFixed(6)}';
+  }
+
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Detail absensi • ${AttendanceDataService.formatShortDate(record.date)}',
+              style: const TextStyle(
+                color: Color(0xFF172554),
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (record.employeeName != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                record.employeeName!,
+                style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+              ),
+            ],
+            const Divider(height: 24),
+            _AttendanceDetailLine(
+              label: 'Lokasi',
+              value: record.locationName ?? 'Tidak tercatat',
+            ),
+            _AttendanceDetailLine(
+              label: 'Check-in · ${record.checkIn}',
+              value: coordinateLabel(record.latIn, record.longIn),
+            ),
+            _AttendanceDetailLine(
+              label: 'Check-out · ${record.checkOut ?? '—'}',
+              value: coordinateLabel(record.latOut, record.longOut),
+            ),
+            _AttendanceDetailLine(label: 'Status', value: record.statusLabel),
+            _AttendanceDetailLine(
+              label: 'Persetujuan',
+              value: record.approvalLabel,
+            ),
+            if (record.note != null)
+              _AttendanceDetailLine(label: 'Catatan', value: record.note!),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _AttendanceDetailLine extends StatelessWidget {
+  const _AttendanceDetailLine({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 120,
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF64748B),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        Expanded(
+          child: SelectableText(
+            value,
+            style: const TextStyle(color: Color(0xFF172554), fontSize: 12),
+          ),
+        ),
+      ],
+    ),
+  );
 }

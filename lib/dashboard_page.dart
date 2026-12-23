@@ -10,6 +10,7 @@ import 'leave_request_page.dart';
 import 'profile_page.dart';
 import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
+import 'employee_location_tracking_service.dart';
 import 'location_tracking_page.dart';
 import 'notification_page.dart';
 import 'payroll_page.dart';
@@ -133,6 +134,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   }
 
   Future<void> _signOut() async {
+    await EmployeeLocationTrackingService.instance.stop();
     try {
       await Supabase.instance.client.auth.signOut();
     } on AuthException catch (error) {

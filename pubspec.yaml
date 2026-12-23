@@ -44,6 +44,7 @@ dependencies:
   archive: ^4.7.1
   camera: ^0.12.2
   geolocator: ^14.0.1
+  permission_handler: 12.0.1
 
 dev_dependencies:
   flutter_test:
