@@ -217,7 +217,7 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
             icon: const Icon(Icons.refresh, color: _ink),
             tooltip: 'Muat ulang',
           ),
-          if (widget.isSuperAdmin)
+          if (widget.isSuperAdmin && canCreate)
             IconButton(
               onPressed: canCreate
                   ? () => _openEditor(departments: departments)

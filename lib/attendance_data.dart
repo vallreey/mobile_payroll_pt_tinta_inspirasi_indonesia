@@ -817,20 +817,6 @@ class AttendanceDataService {
       );
     }
 
-    // Best-effort tracking log breadcrumb into tbl_tracking_lokasi
-    try {
-      await client.from('tbl_tracking_lokasi').insert({
-        'id_karyawan': employeeId,
-        'tanggal': today,
-        'waktu': timeValue,
-        'latitude': double.parse(location.latitude.toStringAsFixed(7)),
-        'longitude': double.parse(location.longitude.toStringAsFixed(7)),
-        'keterangan': '${action.label} di ${location.locationName}',
-      });
-    } on PostgrestException {
-      // Ignore if RLS restricts direct tracking inserts.
-    }
-
     return AttendanceSubmissionResult(
       action: action,
       record: savedRecord,

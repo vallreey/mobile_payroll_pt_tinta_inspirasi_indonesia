@@ -12,33 +12,38 @@ void main() {
     return Uint8List.fromList(img.encodePng(picture));
   }
 
-  AttendanceOverviewData buildOverview({DailyAttendanceRecord? todayRecord}) {
+  AttendanceOverviewData buildOverview({
+    DailyAttendanceRecord? todayRecord,
+    List<DailyAttendanceRecord>? recentRecords,
+  }) {
     final now = DateTime(2026, 12, 23, 8, 45);
-    final records = [
-      ?todayRecord,
-      const DailyAttendanceRecord(
-        id: 101,
-        employeeId: 7,
-        date: '2026-12-22',
-        checkIn: '08:50',
-        checkOut: '17:15',
-        locationName: 'Kantor Pusat - Purwokerto',
-        status: 'hadir',
-        approvalStatus: 'approved',
-        employeeName: 'Ageng Saputro',
-      ),
-      const DailyAttendanceRecord(
-        id: 100,
-        employeeId: 7,
-        date: '2026-12-21',
-        checkIn: '09:15',
-        checkOut: '17:30',
-        locationName: 'Kantor Pusat - Purwokerto',
-        status: 'terlambat',
-        approvalStatus: 'pending',
-        employeeName: 'Ageng Saputro',
-      ),
-    ];
+    final records =
+        recentRecords ??
+        [
+          ?todayRecord,
+          const DailyAttendanceRecord(
+            id: 101,
+            employeeId: 7,
+            date: '2026-12-22',
+            checkIn: '08:50',
+            checkOut: '17:15',
+            locationName: 'Kantor Pusat - Purwokerto',
+            status: 'hadir',
+            approvalStatus: 'approved',
+            employeeName: 'Ageng Saputro',
+          ),
+          const DailyAttendanceRecord(
+            id: 100,
+            employeeId: 7,
+            date: '2026-12-21',
+            checkIn: '09:15',
+            checkOut: '17:30',
+            locationName: 'Kantor Pusat - Purwokerto',
+            status: 'terlambat',
+            approvalStatus: 'pending',
+            employeeName: 'Ageng Saputro',
+          ),
+        ];
 
     return AttendanceOverviewData(
       currentUserId: 10,
@@ -212,6 +217,43 @@ void main() {
       expect(find.text('Kehadiran Tercatat'), findsOneWidget);
       expect(find.text('08:55'), findsWidgets);
       expect(find.text('Check-out Sekarang'), findsOneWidget);
+    });
+
+    testWidgets('shows GPS coordinates in attendance details', (
+      WidgetTester tester,
+    ) async {
+      const record = DailyAttendanceRecord(
+        id: 202,
+        employeeId: 7,
+        date: '2026-12-23',
+        checkIn: '08:55',
+        checkOut: '17:10',
+        locationName: 'Kantor Pusat - Purwokerto',
+        latIn: -7.4243,
+        longIn: 109.2302,
+        latOut: -7.425,
+        longOut: 109.231,
+        status: 'hadir',
+        approvalStatus: 'approved',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AttendancePage(
+              initialData: buildOverview(recentRecords: [record]),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Lihat Semua').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Detail absensi').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('-7.424300, 109.230200'), findsOneWidget);
+      expect(find.text('-7.425000, 109.231000'), findsOneWidget);
     });
   });
 }

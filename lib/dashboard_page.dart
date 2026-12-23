@@ -10,13 +10,16 @@ import 'leave_request_page.dart';
 import 'profile_page.dart';
 import 'employee_documents_page.dart';
 import 'employee_management_page.dart';
+import 'employee_location_tracking_service.dart';
 import 'location_tracking_page.dart';
 import 'notification_page.dart';
 import 'payroll_page.dart';
 import 'report_page.dart';
 
 class DashboardHomePage extends StatefulWidget {
-  const DashboardHomePage({super.key});
+  const DashboardHomePage({super.key, this.loadDashboardData});
+
+  final Future<DashboardData> Function()? loadDashboardData;
 
   @override
   State<DashboardHomePage> createState() => _DashboardHomePageState();
@@ -30,6 +33,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   late Future<DashboardData> _dashboard;
   int _selectedTab = 0;
+  bool _showEmployeeDocuments = false;
   bool _showTracking = false;
   bool _showReport = false;
   bool _showAnnouncements = false;
@@ -42,14 +46,21 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   @override
   void initState() {
     super.initState();
-    _dashboard = DashboardData.load();
+    _dashboard = _loadDashboardData();
   }
 
   void _reload() {
-    setState(() => _dashboard = DashboardData.load());
+    setState(() {
+      _dashboard = _loadDashboardData();
+    });
+  }
+
+  Future<DashboardData> _loadDashboardData() {
+    return widget.loadDashboardData?.call() ?? DashboardData.load();
   }
 
   void _clearOverlays() {
+    _showEmployeeDocuments = false;
     _showTracking = false;
     _showReport = false;
     _showAnnouncements = false;
@@ -58,6 +69,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     _showApprovalCenter = false;
     _showLeaveRequests = false;
     _approvalInitialCategory = null;
+  }
+
+  void _openHome() {
+    setState(() {
+      _clearOverlays();
+      _selectedTab = 0;
+    });
   }
 
   void _openAttendance() {
@@ -83,6 +101,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   }
 
   void _openEmployeeDocuments() {
+    setState(() {
+      _clearOverlays();
+      _showEmployeeDocuments = true;
+    });
+  }
+
+  void _openProfile() {
     setState(() {
       _clearOverlays();
       _selectedTab = 4;
@@ -133,6 +158,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   }
 
   Future<void> _signOut() async {
+    await EmployeeLocationTrackingService.instance.stop();
     try {
       await Supabase.instance.client.auth.signOut();
     } on AuthException catch (error) {
@@ -226,9 +252,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
+      drawer: _buildNavigationDrawer(data),
       body: SafeArea(
         bottom: false,
-        child: _showReport
+        child: _showEmployeeDocuments
+            ? const EmployeeDocumentsPage()
+            : _showReport
             ? AttendanceReportPage(
                 onBack: () => setState(() => _showReport = false),
               )
@@ -287,14 +316,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                       onOpenNotifications: _openNotifications,
                       onDataChanged: _reload,
                     ))
-            : data.isSuperAdmin && _selectedTab == 4
+            : _selectedTab == 4
             ? ProfilePage(onSignOut: _signOut)
             : data.isSuperAdmin && _selectedTab == 3
             ? EmployeeManagementPage(
                 onBack: () => setState(() => _selectedTab = 0),
               )
-            : !data.isSuperAdmin && _selectedTab == 4
-            ? const EmployeeDocumentsPage()
             : !data.isSuperAdmin && _selectedTab == 3
             ? NotificationsPage(
                 notifications: data.pendingAttendanceApprovals,
@@ -339,43 +366,18 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
       ),
       child: Row(
         children: [
-          PopupMenuButton<String>(
-            tooltip: 'Menu akun',
-            onSelected: (value) {
-              if (value == 'logout') _signOut();
-              if (value == 'refresh') _reload();
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: 'refresh',
-                child: Row(
-                  children: [
-                    Icon(Icons.refresh, size: 18),
-                    SizedBox(width: 10),
-                    Text('Muat ulang'),
-                  ],
+          Builder(
+            builder: (context) => IconButton(
+              tooltip: 'Buka menu navigasi',
+              onPressed: () => Scaffold.of(context).openDrawer(),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: _border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              PopupMenuItem(
-                value: 'logout',
-                child: Row(
-                  children: [
-                    Icon(Icons.logout, size: 18),
-                    SizedBox(width: 10),
-                    Text('Keluar'),
-                  ],
-                ),
-              ),
-            ],
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: _border),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(Icons.menu, color: _navy),
+              icon: const Icon(Icons.menu, color: _navy),
             ),
           ),
           const SizedBox(width: 12),
@@ -426,6 +428,198 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildNavigationDrawer(DashboardData data) {
+    final isApprover = ApprovalCenterData.isApproverRole(data.role);
+    final roleLabel = data.isSuperAdmin
+        ? 'Administrator'
+        : (data.jobTitle?.trim().isNotEmpty == true
+              ? data.jobTitle!
+              : 'Karyawan');
+
+    Widget menuItem(
+      String title,
+      IconData icon,
+      VoidCallback onTap, {
+      bool selected = false,
+    }) {
+      return ListTile(
+        leading: Icon(icon, color: selected ? _blue : _muted, size: 21),
+        title: Text(
+          title,
+          style: TextStyle(
+            color: selected ? _blue : _navy,
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+        selected: selected,
+        selectedTileColor: const Color(0xFFEFF6FF),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        onTap: () {
+          Navigator.of(context).pop();
+          onTap();
+        },
+      );
+    }
+
+    final hasOverlay =
+        _showEmployeeDocuments ||
+        _showTracking ||
+        _showReport ||
+        _showAnnouncements ||
+        _showNotifications ||
+        _showPayroll ||
+        _showApprovalCenter ||
+        _showLeaveRequests;
+
+    return Drawer(
+      backgroundColor: Colors.white,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+              decoration: const BoxDecoration(
+                color: Color(0xFFEFF6FF),
+                border: Border(bottom: BorderSide(color: _border)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const CircleAvatar(
+                    radius: 22,
+                    backgroundColor: Colors.white,
+                    child: Icon(Icons.person_outline, color: _blue),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    data.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _navy,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    roleLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                children: [
+                  menuItem(
+                    'Beranda',
+                    Icons.home_filled,
+                    _openHome,
+                    selected: !hasOverlay && _selectedTab == 0,
+                  ),
+                  menuItem(
+                    'Absensi',
+                    Icons.schedule,
+                    _openAttendance,
+                    selected: !hasOverlay && _selectedTab == 1,
+                  ),
+                  menuItem(
+                    'Tracking Lokasi',
+                    Icons.near_me,
+                    _openLocationTracking,
+                    selected: _showTracking,
+                  ),
+                  menuItem(
+                    'Izin & Cuti',
+                    Icons.event_busy_outlined,
+                    _openLeaveRequests,
+                    selected: _showLeaveRequests,
+                  ),
+                  if (isApprover)
+                    menuItem(
+                      'Persetujuan',
+                      Icons.fact_check_outlined,
+                      _openApprovalCenter,
+                      selected: _showApprovalCenter,
+                    ),
+                  menuItem(
+                    'Notifikasi',
+                    Icons.notifications_none,
+                    _openNotifications,
+                    selected:
+                        _showNotifications ||
+                        (!data.isSuperAdmin &&
+                            !hasOverlay &&
+                            _selectedTab == 3),
+                  ),
+                  menuItem(
+                    'Laporan',
+                    Icons.assessment_outlined,
+                    _openReport,
+                    selected: _showReport,
+                  ),
+                  if (data.isSuperAdmin) ...[
+                    const Divider(height: 20),
+                    menuItem(
+                      'Penggajian',
+                      Icons.payments_outlined,
+                      _openPayroll,
+                      selected: _showPayroll,
+                    ),
+                    menuItem(
+                      'Pengumuman',
+                      Icons.campaign_outlined,
+                      _openAnnouncements,
+                      selected: _showAnnouncements,
+                    ),
+                    menuItem(
+                      'Manajemen Karyawan',
+                      Icons.groups_outlined,
+                      _openEmployeeManagement,
+                      selected: !hasOverlay && _selectedTab == 3,
+                    ),
+                  ] else ...[
+                    const Divider(height: 20),
+                    menuItem(
+                      'Dokumen Saya',
+                      Icons.folder_open_outlined,
+                      _openEmployeeDocuments,
+                      selected: _showEmployeeDocuments,
+                    ),
+                  ],
+                  menuItem(
+                    'Profil',
+                    Icons.person_outline,
+                    _openProfile,
+                    selected: !hasOverlay && _selectedTab == 4,
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.logout, color: _muted, size: 21),
+              title: const Text(
+                'Keluar',
+                style: TextStyle(color: _navy, fontSize: 14),
+              ),
+              onTap: () {
+                Navigator.of(context).pop();
+                _signOut();
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -646,18 +840,6 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ),
           ),
         ),
-        TextButton(
-          onPressed: _reload,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: const Text(
-            'Muat ulang',
-            style: TextStyle(color: _blue, fontSize: 12),
-          ),
-        ),
       ],
     );
   }
@@ -754,6 +936,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   Widget _buildBottomNavigation(DashboardData data) {
     final isApprover = ApprovalCenterData.isApproverRole(data.role);
     final hasOverlay =
+        _showEmployeeDocuments ||
         _showTracking ||
         _showReport ||
         _showAnnouncements ||
@@ -779,7 +962,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                   : Icons.description_outlined,
             ),
             const _NavItem('Notifikasi', Icons.notifications_none),
-            const _NavItem('Dokumen', Icons.folder_open_outlined),
+            const _NavItem('Profil', Icons.person_outline),
           ];
 
     return SafeArea(

@@ -136,13 +136,12 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
             icon: const Icon(Icons.refresh, color: _ink),
             tooltip: 'Muat ulang data',
           ),
-          IconButton(
-            onPressed: settingsEnabled
-                ? () => setState(() => _showSettings = true)
-                : null,
-            icon: const Icon(Icons.tune, color: _ink),
-            tooltip: 'Aturan penggajian',
-          ),
+          if (settingsEnabled)
+            IconButton(
+              onPressed: () => setState(() => _showSettings = true),
+              icon: const Icon(Icons.tune, color: _ink),
+              tooltip: 'Aturan penggajian',
+            ),
         ],
       ),
     );
