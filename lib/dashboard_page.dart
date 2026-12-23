@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'announcement_page.dart';
 import 'approval_center_page.dart';
 import 'approval_data.dart';
+import 'attendance_page.dart';
 import 'dashboard_data.dart';
 import 'profile_page.dart';
 import 'employee_documents_page.dart';
@@ -54,6 +55,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     _showPayroll = false;
     _showApprovalCenter = false;
     _approvalInitialCategory = null;
+  }
+
+  void _openAttendance() {
+    setState(() {
+      _clearOverlays();
+      _selectedTab = 1;
+    });
   }
 
   void _openEmployeeManagement() {
@@ -231,6 +239,12 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             : data.isSuperAdmin && _showPayroll
             ? PayrollManagementPage(
                 onBack: () => setState(() => _showPayroll = false),
+              )
+            : _selectedTab == 1
+            ? AttendancePage(
+                onOpenNotifications: _openNotifications,
+                onOpenReport: _openReport,
+                onDataChanged: _reload,
               )
             : _selectedTab == 2
             ? ApprovalCenterPage(
@@ -466,7 +480,13 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
 
   Widget _buildQuickMenu(DashboardData data) {
     final items = [
-      const _MenuItem('Absensi', Icons.schedule, Color(0xFFEFF6FF), _blue),
+      _MenuItem(
+        'Absensi',
+        Icons.schedule,
+        const Color(0xFFEFF6FF),
+        _blue,
+        onTap: _openAttendance,
+      ),
       _MenuItem(
         'Tracking Lokasi',
         Icons.near_me,
