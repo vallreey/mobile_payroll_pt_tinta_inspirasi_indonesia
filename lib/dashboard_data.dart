@@ -1,5 +1,9 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+class AccountApprovalPendingException extends StateError {
+  AccountApprovalPendingException() : super('Akun menunggu persetujuan admin.');
+}
+
 class DashboardData {
   const DashboardData({
     required this.name,
@@ -14,6 +18,8 @@ class DashboardData {
     required this.todayPresentCount,
     required this.todayAttendance,
     required this.recentAttendance,
+    required this.pendingAttendanceApprovals,
+    this.payrollNotifications = const [],
   });
 
   final String name;
@@ -28,6 +34,8 @@ class DashboardData {
   final int todayPresentCount;
   final AttendanceRecord? todayAttendance;
   final List<AttendanceRecord> recentAttendance;
+  final List<AttendanceRecord> pendingAttendanceApprovals;
+  final List<PayrollNotificationRecord> payrollNotifications;
 
   int get notCheckedInCount {
     final remaining = activeEmployeeCount - todayPresentCount;
@@ -50,9 +58,12 @@ class DashboardData {
     if (account == null) {
       throw StateError('Profil akun Supabase tidak ditemukan di tbl_pengguna.');
     }
+    if (account['status_persetujuan'] == 'pending') {
+      throw AccountApprovalPendingException();
+    }
     if (account['status'] != 'aktif' ||
         account['status_persetujuan'] != 'approved') {
-      throw StateError('Akun belum aktif atau belum disetujui.');
+      throw StateError('Akun tidak aktif atau status persetujuan ditolak.');
     }
 
     final userId = _intValue(account['id_pengguna']);
@@ -158,6 +169,30 @@ class DashboardData {
           .limit(3);
     }
 
+    final List<Map<String, dynamic>> pendingAttendanceRows;
+    if (isSuperAdmin) {
+      pendingAttendanceRows = await client
+          .from('tbl_absensi')
+          .select('id_karyawan,tanggal,jam_masuk,jam_keluar,nama_lokasi,status')
+          .eq('status_persetujuan', 'pending')
+          .gte('tanggal', startOfMonth)
+          .lte('tanggal', today)
+          .order('tanggal', ascending: false)
+          .order('jam_masuk', ascending: false)
+          .limit(50);
+    } else {
+      pendingAttendanceRows = await client
+          .from('tbl_absensi')
+          .select('id_karyawan,tanggal,jam_masuk,jam_keluar,nama_lokasi,status')
+          .eq('id_karyawan', employeeId!)
+          .eq('status_persetujuan', 'pending')
+          .gte('tanggal', startOfMonth)
+          .lte('tanggal', today)
+          .order('tanggal', ascending: false)
+          .order('jam_masuk', ascending: false)
+          .limit(50);
+    }
+
     final List<Map<String, dynamic>> todayRows;
     if (isSuperAdmin) {
       todayRows = await client
@@ -189,6 +224,19 @@ class DashboardData {
       }
     }
 
+    final List<Map<String, dynamic>> payrollNotificationRows;
+    if (isSuperAdmin) {
+      payrollNotificationRows = const [];
+    } else {
+      payrollNotificationRows = await client
+          .from('tbl_notifikasi')
+          .select('judul,pesan,created_at,is_read,url')
+          .eq('id_pengguna', userId)
+          .eq('tipe', 'penggajian')
+          .order('created_at', ascending: false)
+          .limit(20);
+    }
+
     return DashboardData(
       name: isSuperAdmin
           ? account['username'] as String? ?? 'Super Admin'
@@ -213,6 +261,17 @@ class DashboardData {
       }).length,
       todayAttendance: todayAttendance,
       recentAttendance: recentAttendance,
+      pendingAttendanceApprovals: pendingAttendanceRows
+          .map(
+            (row) => AttendanceRecord.fromMap(
+              row,
+              employeeName: employeeNames[_intValue(row['id_karyawan'])],
+            ),
+          )
+          .toList(growable: false),
+      payrollNotifications: payrollNotificationRows
+          .map(PayrollNotificationRecord.fromMap)
+          .toList(growable: false),
     );
   }
 
@@ -230,6 +289,42 @@ class DashboardData {
     if (value is int) return value;
     if (value is num) return value.toInt();
     return null;
+  }
+}
+
+class PayrollNotificationRecord {
+  const PayrollNotificationRecord({
+    required this.title,
+    required this.message,
+    required this.createdAt,
+    required this.isRead,
+    this.url,
+  });
+
+  final String title;
+  final String message;
+  final DateTime createdAt;
+  final bool isRead;
+  final String? url;
+
+  factory PayrollNotificationRecord.fromMap(Map<String, dynamic> row) {
+    final title = row['judul']?.toString();
+    final message = row['pesan']?.toString();
+    final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '');
+    if (title == null ||
+        title.isEmpty ||
+        message == null ||
+        message.isEmpty ||
+        createdAt == null) {
+      throw const FormatException('Data notifikasi slip gaji tidak valid.');
+    }
+    return PayrollNotificationRecord(
+      title: title,
+      message: message,
+      createdAt: createdAt,
+      isRead: row['is_read'] == 1 || row['is_read'] == true,
+      url: row['url']?.toString(),
+    );
   }
 }
 

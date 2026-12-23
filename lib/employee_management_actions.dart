@@ -1,6 +1,24 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class EmployeeManagementActions {
+  static Future<void> updateBaseSalary({
+    required int employeeId,
+    required int baseSalary,
+  }) async {
+    if (baseSalary <= 0) {
+      throw ArgumentError.value(
+        baseSalary,
+        'baseSalary',
+        'Harus lebih dari 0.',
+      );
+    }
+
+    await Supabase.instance.client.rpc(
+      'update_employee_base_salary',
+      params: {'p_employee_id': employeeId, 'p_base_salary': baseSalary},
+    );
+  }
+
   static Future<void> deactivate({
     required int employeeId,
     required int userId,
