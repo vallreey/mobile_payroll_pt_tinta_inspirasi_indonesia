@@ -40,6 +40,30 @@ class EmployeeManagementActions {
     }
   }
 
+  static Future<void> updateBaseSalary({
+    required int employeeId,
+    required int baseSalary,
+  }) async {
+    if (baseSalary <= 0) {
+      throw ArgumentError.value(
+        baseSalary,
+        'baseSalary',
+        'Gaji pokok harus lebih dari Rp0.',
+      );
+    }
+
+    final employee = await Supabase.instance.client
+        .from('tbl_karyawan')
+        .update({'gaji_pokok': baseSalary})
+        .eq('id_karyawan', employeeId)
+        .select('id_karyawan')
+        .maybeSingle();
+
+    if (employee == null) {
+      throw StateError('Data karyawan tidak ditemukan atau tidak diperbarui.');
+    }
+  }
+
   static Future<void> updateRole({
     required int employeeId,
     required String role,
@@ -48,11 +72,13 @@ class EmployeeManagementActions {
       throw ArgumentError.value(role, 'role', 'Role tidak diizinkan.');
     }
 
-    await _invokeAccountManagement({
-      'action': 'change_role',
-      'employee_id': employeeId,
-      'role': role,
-    });
+    await Supabase.instance.client.rpc(
+      'update_employee_role',
+      params: {
+        'p_employee_id': employeeId,
+        'p_role': role,
+      },
+    );
   }
 
   static Future<void> updatePassword({
@@ -73,10 +99,22 @@ class EmployeeManagementActions {
   static Future<void> _invokeAccountManagement(
     Map<String, dynamic> body,
   ) async {
-    final response = await Supabase.instance.client.functions.invoke(
-      'manage-employee-account',
-      body: body,
-    );
+    late final FunctionResponse response;
+    try {
+      response = await Supabase.instance.client.functions.invoke(
+        'manage-employee-account',
+        body: body,
+      );
+    } on FunctionException catch (error) {
+      if (error.status == 404) {
+        throw StateError(
+          'Edge Function manage-employee-account belum di-deploy ke project '
+          'Supabase ini.',
+        );
+      }
+      rethrow;
+    }
+
     if (response.data is! Map || response.data['success'] != true) {
       throw StateError('Pengelolaan akun karyawan gagal: ${response.data}');
     }
