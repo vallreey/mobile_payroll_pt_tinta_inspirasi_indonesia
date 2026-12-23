@@ -131,6 +131,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pemberitahuan Libur'), findsOneWidget);
+    expect(find.text('22-12-2026'), findsWidgets);
     expect(find.text('Karyawan 4 check-in pukul 08:00.'), findsOneWidget);
     expect(find.text('Karyawan 5 check-in pukul 08:00.'), findsNothing);
 
@@ -167,6 +168,39 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Coba lagi'), findsOneWidget);
+  });
+
+  testWidgets('Attendance notifications exclude announcements', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: NotificationsPage(
+            notifications: [
+              AttendanceRecord(
+                date: '2026-12-22',
+                checkIn: '08:00',
+                checkOut: null,
+                location: null,
+                status: 'hadir',
+                employeeName: 'Karyawan',
+              ),
+            ],
+            isSuperAdmin: false,
+            showAnnouncements: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Check-in pukul 08:00. Menunggu persetujuan Anda.'),
+      findsOneWidget,
+    );
+    expect(find.text('Pengumuman'), findsNothing);
+    expect(find.text('22-12-2026'), findsOneWidget);
   });
 
   testWidgets('Profile page renders account, employee info, and saves edits', (

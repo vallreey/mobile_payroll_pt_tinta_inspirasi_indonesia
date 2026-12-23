@@ -7,6 +7,7 @@ class NotificationsPage extends StatefulWidget {
   const NotificationsPage({
     required this.notifications,
     required this.isSuperAdmin,
+    this.showAnnouncements = true,
     this.announcementData,
     this.onClose,
     super.key,
@@ -14,6 +15,7 @@ class NotificationsPage extends StatefulWidget {
 
   final List<AttendanceRecord> notifications;
   final bool isSuperAdmin;
+  final bool showAnnouncements;
   final Future<AnnouncementData>? announcementData;
   final VoidCallback? onClose;
 
@@ -34,9 +36,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   void initState() {
     super.initState();
-    _announcements =
-        widget.announcementData ??
-        AnnouncementData.load(isSuperAdmin: widget.isSuperAdmin);
+    if (widget.showAnnouncements) {
+      _announcements =
+          widget.announcementData ??
+          AnnouncementData.load(isSuperAdmin: widget.isSuperAdmin);
+    }
   }
 
   void _reloadAnnouncements() {
@@ -47,6 +51,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.showAnnouncements) {
+      return _buildContent(
+        announcements: const [],
+        isLoading: false,
+        announcementError: null,
+      );
+    }
     return FutureBuilder<AnnouncementData>(
       future: _announcements,
       builder: (context, snapshot) => _buildContent(
@@ -109,10 +120,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         ),
         const Divider(height: 1, color: _border),
         Expanded(
-          child:
-              items.isEmpty &&
-                  !isLoading &&
-                      announcementError == null
+          child: items.isEmpty && !isLoading && announcementError == null
               ? const Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
@@ -231,6 +239,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
       ? 'Tanggal tidak tersedia'
       : '${date.day.toString().padLeft(2, '0')}-'
             '${date.month.toString().padLeft(2, '0')}-${date.year}';
+
+  static String _formatAttendanceDate(String value) {
+    final date = DateTime.tryParse(value);
+    return date == null ? value : _formatDate(date);
+  }
 }
 
 class _NotificationItem {
@@ -389,8 +402,12 @@ class _AttendanceNotificationRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Padding(
-            padding: EdgeInsets.only(top: 5, right: 10),
-            child: Icon(Icons.circle, size: 8, color: Color(0xFFCBD5E1)),
+            padding: EdgeInsets.only(top: 2, right: 10),
+            child: Icon(
+              Icons.schedule_outlined,
+              size: 18,
+              color: _NotificationsPageState._blue,
+            ),
           ),
           Expanded(
             child: Column(
@@ -424,7 +441,7 @@ class _AttendanceNotificationRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  record.date,
+                  _NotificationsPageState._formatAttendanceDate(record.date),
                   style: const TextStyle(
                     color: _NotificationsPageState._muted,
                     fontSize: 10,

@@ -57,41 +57,32 @@ class _RegisterPageState extends State<RegisterPage> {
       if (response.user == null) {
         throw StateError('Supabase tidak mengembalikan akun baru.');
       }
+      if (response.session == null) {
+        throw StateError('Pendaftaran belum selesai. Silakan coba lagi.');
+      }
 
-      if (response.session != null) {
-        try {
-          await Supabase.instance.client.auth.signOut();
-        } catch (error) {
-          _signOutError = error.toString();
-        }
+      try {
+        await Supabase.instance.client.auth.signOut();
+      } catch (error) {
+        _signOutError = error.toString();
       }
       if (!mounted) return;
       setState(() => _registered = true);
     } on AuthException catch (error) {
       if (!mounted) return;
       setState(() {
-        _registrationError = _registrationFailureMessage(error.message);
+        _registrationError = 'Pendaftaran gagal: ${error.message}';
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _registrationError = 'Pendaftaran gagal: $error';
+        _registrationError = error is StateError
+            ? error.message.toString()
+            : 'Pendaftaran gagal: $error';
       });
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  String _registrationFailureMessage(String message) {
-    final normalized = message.toLowerCase();
-    if (normalized.contains('rate limit') ||
-        normalized.contains('over_email_send_rate_limit')) {
-      return 'Pengiriman email verifikasi sedang dibatasi oleh Supabase. '
-          'Periksa inbox dan coba login untuk memastikan akun belum dibuat. '
-          'Jika belum terdaftar, tunggu sampai batas pulih atau atur SMTP '
-          'khusus di Supabase Dashboard > Authentication > SMTP Settings.';
-    }
-    return 'Pendaftaran gagal: $message';
   }
 
   @override
@@ -427,11 +418,6 @@ class _RegisterPageState extends State<RegisterPage> {
             style: TextStyle(color: _muted, fontSize: 13, height: 1.5),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Jika verifikasi email aktif, silakan periksa kotak masuk Anda.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: _muted, fontSize: 12),
-          ),
           if (_signOutError != null) ...[
             const SizedBox(height: 12),
             Text(
