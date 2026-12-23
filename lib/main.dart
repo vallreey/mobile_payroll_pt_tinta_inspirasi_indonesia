@@ -40,20 +40,219 @@ class _AuthGate extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = Supabase.instance.client.auth;
     return StreamBuilder<bool>(
-      stream: auth.onAuthStateChange
-          .where(
-            (state) =>
-                state.event == AuthChangeEvent.signedIn ||
-                state.event == AuthChangeEvent.signedOut,
-          )
-          .map(
-            (state) =>
-                state.event == AuthChangeEvent.signedIn &&
-                state.session != null,
+      stream: auth.onAuthStateChange.map((state) => state.session != null),
+      initialData: auth.currentSession != null,
+      builder: (context, snapshot) => snapshot.data == true
+          ? const _AccountApprovalGate()
+          : const LoginPage(),
+    );
+  }
+}
+
+enum _AccountAccess { approved, pending, rejected, inactive, missing }
+
+class _AccountApprovalGate extends StatefulWidget {
+  const _AccountApprovalGate();
+
+  @override
+  State<_AccountApprovalGate> createState() => _AccountApprovalGateState();
+}
+
+class _AccountApprovalGateState extends State<_AccountApprovalGate> {
+  late Future<_AccountAccess> _accountAccess;
+
+  @override
+  void initState() {
+    super.initState();
+    _accountAccess = _loadAccountAccess();
+  }
+
+  Future<_AccountAccess> _loadAccountAccess() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) return _AccountAccess.missing;
+
+    final account = await client
+        .from('tbl_pengguna')
+        .select('status,status_persetujuan')
+        .eq('auth_id', user.id)
+        .maybeSingle();
+
+    if (account == null) return _AccountAccess.missing;
+    if (account['status_persetujuan'] == 'pending') {
+      return _AccountAccess.pending;
+    }
+    if (account['status_persetujuan'] == 'rejected') {
+      return _AccountAccess.rejected;
+    }
+    if (account['status'] != 'aktif') return _AccountAccess.inactive;
+    if (account['status_persetujuan'] != 'approved') {
+      return _AccountAccess.inactive;
+    }
+    return _AccountAccess.approved;
+  }
+
+  void _retry() {
+    setState(() => _accountAccess = _loadAccountAccess());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_AccountAccess>(
+      future: _accountAccess,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _AccountStatusPage(
+            icon: Icons.cloud_off_outlined,
+            title: 'Status akun tidak dapat diverifikasi',
+            message: snapshot.error.toString(),
+            onRetry: _retry,
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Scaffold(
+            backgroundColor: Color(0xFFF8FAFC),
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        return switch (snapshot.data!) {
+          _AccountAccess.approved => const DashboardHomePage(),
+          _AccountAccess.pending => _AccountStatusPage(
+            icon: Icons.hourglass_top_rounded,
+            title: 'Menunggu persetujuan admin',
+            message:
+                'Akun Anda belum dapat digunakan. Silakan coba lagi setelah '
+                'admin menyetujui pendaftaran.',
+            onRetry: _retry,
           ),
-      initialData: false,
-      builder: (context, snapshot) =>
-          snapshot.data == true ? const DashboardHomePage() : const LoginPage(),
+          _AccountAccess.rejected => _AccountStatusPage(
+            icon: Icons.cancel_outlined,
+            title: 'Pendaftaran ditolak',
+            message: 'Hubungi admin untuk informasi lebih lanjut.',
+            onRetry: _retry,
+          ),
+          _AccountAccess.inactive => _AccountStatusPage(
+            icon: Icons.person_off_outlined,
+            title: 'Akun tidak aktif',
+            message: 'Hubungi admin untuk mendapatkan bantuan.',
+            onRetry: _retry,
+          ),
+          _AccountAccess.missing => _AccountStatusPage(
+            icon: Icons.person_search_outlined,
+            title: 'Profil akun tidak ditemukan',
+            message:
+                'Pastikan trigger dan kebijakan registrasi Supabase sudah '
+                'dijalankan.',
+            onRetry: _retry,
+          ),
+        };
+      },
+    );
+  }
+}
+
+class _AccountStatusPage extends StatefulWidget {
+  const _AccountStatusPage({
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.onRetry,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  State<_AccountStatusPage> createState() => _AccountStatusPageState();
+}
+
+class _AccountStatusPageState extends State<_AccountStatusPage> {
+  static const _navy = Color(0xFF172554);
+  static const _muted = Color(0xFF64748B);
+  bool _isSigningOut = false;
+  String? _signOutError;
+
+  Future<void> _signOut() async {
+    setState(() {
+      _isSigningOut = true;
+      _signOutError = null;
+    });
+    try {
+      await Supabase.instance.client.auth.signOut();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _signOutError = error.toString());
+    } finally {
+      if (mounted) setState(() => _isSigningOut = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(widget.icon, color: const Color(0xFFA56A07), size: 46),
+                  const SizedBox(height: 16),
+                  Text(
+                    widget.title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: _navy,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: _muted, fontSize: 13),
+                  ),
+                  if (_signOutError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Gagal keluar: $_signOutError',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFFD13B3B),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: _isSigningOut ? null : widget.onRetry,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Coba lagi'),
+                  ),
+                  TextButton(
+                    onPressed: _isSigningOut ? null : _signOut,
+                    child: _isSigningOut
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Keluar'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

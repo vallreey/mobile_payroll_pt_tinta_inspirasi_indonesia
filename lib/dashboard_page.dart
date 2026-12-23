@@ -163,6 +163,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   }
 
   Widget _buildError(Object error) {
+    final isApprovalPending = error is AccountApprovalPendingException;
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
@@ -174,14 +175,20 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    Icons.cloud_off_outlined,
-                    color: Color(0xFFD13B3B),
+                  Icon(
+                    isApprovalPending
+                        ? Icons.hourglass_top_rounded
+                        : Icons.cloud_off_outlined,
+                    color: isApprovalPending
+                        ? Color(0xFFA56A07)
+                        : Color(0xFFD13B3B),
                     size: 44,
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Data dashboard tidak dapat dimuat',
+                  Text(
+                    isApprovalPending
+                        ? 'Menunggu persetujuan admin'
+                        : 'Data dashboard tidak dapat dimuat',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: _navy,
@@ -191,7 +198,10 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    error.toString(),
+                    isApprovalPending
+                        ? 'Akun Anda belum dapat digunakan. Silakan coba lagi '
+                              'setelah admin menyetujui pendaftaran.'
+                        : error.toString(),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: _muted, fontSize: 13),
                   ),

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'auth_validators.dart';
+import 'register_page.dart';
+
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -46,7 +49,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _sendPasswordReset() async {
     final email = _emailController.text.trim();
-    if (!_isValidEmail(email)) {
+    if (!isValidEmail(email)) {
       _showMessage('Masukkan alamat email yang valid terlebih dahulu.');
       return;
     }
@@ -60,10 +63,6 @@ class _LoginPageState extends State<LoginPage> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  bool _isValidEmail(String email) {
-    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
   }
 
   void _showMessage(String message, {bool isError = false}) {
@@ -205,7 +204,7 @@ class _LoginPageState extends State<LoginPage> {
                     if (value == null || value.trim().isEmpty) {
                       return 'Email wajib diisi.';
                     }
-                    if (!_isValidEmail(value.trim())) {
+                    if (!isValidEmail(value.trim())) {
                       return 'Masukkan alamat email yang valid.';
                     }
                     return null;
@@ -308,7 +307,11 @@ class _LoginPageState extends State<LoginPage> {
                 style: TextStyle(color: Color(0xFF475569), fontSize: 14),
               ),
               TextButton(
-                onPressed: () => _showUnavailableMessage('Registrasi'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (context) => const RegisterPage(),
+                  ),
+                ),
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
                   minimumSize: Size.zero,
