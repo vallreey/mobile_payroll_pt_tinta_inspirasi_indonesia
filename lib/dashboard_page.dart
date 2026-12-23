@@ -38,6 +38,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   bool _showReport = false;
   bool _showAnnouncements = false;
   bool _showNotifications = false;
+  bool _showAttendanceOnlyNotifications = false;
   bool _showPayroll = false;
   bool _showApprovalCenter = false;
   bool _showLeaveRequests = false;
@@ -65,6 +66,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     _showReport = false;
     _showAnnouncements = false;
     _showNotifications = false;
+    _showAttendanceOnlyNotifications = false;
     _showPayroll = false;
     _showApprovalCenter = false;
     _showLeaveRequests = false;
@@ -139,6 +141,14 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
     setState(() {
       _clearOverlays();
       _showNotifications = true;
+    });
+  }
+
+  void _openAttendanceNotifications() {
+    setState(() {
+      _clearOverlays();
+      _showNotifications = true;
+      _showAttendanceOnlyNotifications = true;
     });
   }
 
@@ -270,6 +280,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ? NotificationsPage(
                 notifications: data.pendingAttendanceApprovals,
                 isSuperAdmin: data.isSuperAdmin,
+                showAnnouncements: !_showAttendanceOnlyNotifications,
                 onClose: () => setState(() => _showNotifications = false),
               )
             : _showAnnouncements
@@ -302,7 +313,7 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
               )
             : _selectedTab == 1
             ? AttendancePage(
-                onOpenNotifications: _openNotifications,
+                onOpenNotifications: _openAttendanceNotifications,
                 onOpenReport: _openReport,
                 onDataChanged: _reload,
               )
