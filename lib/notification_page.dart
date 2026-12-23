@@ -150,14 +150,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         error: announcementError,
                         onRetry: _reloadAnnouncements,
                       ),
-                    if (migrationPending)
-                      const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text(
-                          'Pengumuman belum tersedia. Jalankan migration Supabase terbaru.',
-                          style: TextStyle(color: _muted, fontSize: 12),
-                        ),
-                      ),
                     if (items.isEmpty &&
                         (isLoading ||
                             announcementError != null ||

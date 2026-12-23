@@ -152,7 +152,7 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
                 const SizedBox(height: 14),
                 _section(
                   title: 'Uang Makan',
-                  description: 'Nilai harian dikalikan hari Senin–Jumat pada periode, lalu dikurangi potongan. Kalender hari libur belum tersedia.',
+                  description: 'Nilai harian dikalikan hari Senin–Jumat pada periode, lalu dikurangi potongan.',
                   children: [
                     _moneyField(
                       _mealDailyController,

@@ -210,13 +210,10 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
             icon: const Icon(Icons.refresh, color: _ink),
             tooltip: 'Muat ulang',
           ),
-          if (widget.isSuperAdmin)
+          if (widget.isSuperAdmin && canCreate)
             IconButton(
-              onPressed: canCreate ? _openEditor : null,
-              icon: Icon(
-                Icons.add_circle_outline,
-                color: canCreate ? _blue : _muted,
-              ),
+              onPressed: _openEditor,
+              icon: const Icon(Icons.add_circle_outline, color: _blue),
               tooltip: 'Buat pengumuman',
             ),
         ],
@@ -231,10 +228,6 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          if (data.migrationPending) ...[
-            _buildMigrationNotice(),
-            const SizedBox(height: 12),
-          ],
           if (data.items.isEmpty)
             _buildEmptyState(data)
           else
@@ -253,36 +246,6 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
     );
   }
 
-  Widget _buildMigrationNotice() {
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E6),
-        border: Border.all(color: const Color(0xFFF3D18A)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.info_outline, color: Color(0xFF9A6700), size: 19),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              widget.isSuperAdmin
-                  ? 'Mode preview: tabel atau kolom pengumuman belum sesuai. Halaman tetap dapat dilihat, tetapi fitur buat, edit, dan hapus aktif setelah migration Supabase dijalankan.'
-                  : 'Tabel atau kolom pengumuman belum tersedia. Halaman Notifikasi akan memuat pengumuman setelah migration Supabase dijalankan.',
-              style: const TextStyle(
-                color: Color(0xFF754F00),
-                fontSize: 11,
-                height: 1.4,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildEmptyState(AnnouncementData data) {
     return Padding(
       padding: const EdgeInsets.all(28),
@@ -292,9 +255,7 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
           const Icon(Icons.campaign_outlined, color: _blue, size: 42),
           const SizedBox(height: 12),
           Text(
-            data.migrationPending
-                ? 'Pengumuman belum dapat dimuat.'
-                : widget.isSuperAdmin
+            widget.isSuperAdmin
                 ? 'Belum ada pengumuman.'
                 : 'Belum ada pengumuman untuk ditampilkan.',
             textAlign: TextAlign.center,

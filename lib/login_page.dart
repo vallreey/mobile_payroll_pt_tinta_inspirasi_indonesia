@@ -77,10 +77,6 @@ class _LoginPageState extends State<LoginPage> {
       );
   }
 
-  void _showUnavailableMessage(String feature) {
-    _showMessage('$feature belum dikonfigurasi untuk aplikasi ini.');
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -341,9 +337,7 @@ class _LoginPageState extends State<LoginPage> {
           ),
           const SizedBox(height: 20),
           OutlinedButton(
-            onPressed: _isLoading
-                ? null
-                : () => _showUnavailableMessage('Login Google'),
+            onPressed: null,
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
               foregroundColor: const Color(0xFF0F172A),

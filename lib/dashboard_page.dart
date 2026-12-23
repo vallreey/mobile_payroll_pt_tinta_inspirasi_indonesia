@@ -50,7 +50,9 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
   }
 
   void _reload() {
-    setState(() => _dashboard = _loadDashboardData());
+    setState(() {
+      _dashboard = _loadDashboardData();
+    });
   }
 
   Future<DashboardData> _loadDashboardData() {
@@ -606,17 +608,6 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
             ),
             const Divider(height: 1),
             ListTile(
-              leading: const Icon(Icons.refresh, color: _muted, size: 21),
-              title: const Text(
-                'Muat ulang',
-                style: TextStyle(color: _navy, fontSize: 14),
-              ),
-              onTap: () {
-                Navigator.of(context).pop();
-                _reload();
-              },
-            ),
-            ListTile(
               leading: const Icon(Icons.logout, color: _muted, size: 21),
               title: const Text(
                 'Keluar',
@@ -847,18 +838,6 @@ class _DashboardHomePageState extends State<DashboardHomePage> {
               fontSize: 16,
               fontWeight: FontWeight.w600,
             ),
-          ),
-        ),
-        TextButton(
-          onPressed: _reload,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: const Text(
-            'Muat ulang',
-            style: TextStyle(color: _blue, fontSize: 12),
           ),
         ),
       ],

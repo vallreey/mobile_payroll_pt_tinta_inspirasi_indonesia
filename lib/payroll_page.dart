@@ -139,13 +139,12 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
             icon: const Icon(Icons.refresh, color: _ink),
             tooltip: 'Muat ulang data',
           ),
-          IconButton(
-            onPressed: settingsEnabled
-                ? () => setState(() => _showSettings = true)
-                : null,
-            icon: const Icon(Icons.tune, color: _ink),
-            tooltip: 'Aturan penggajian',
-          ),
+          if (settingsEnabled)
+            IconButton(
+              onPressed: () => setState(() => _showSettings = true),
+              icon: const Icon(Icons.tune, color: _ink),
+              tooltip: 'Aturan penggajian',
+            ),
         ],
       ),
     );
@@ -160,10 +159,6 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          if (!data.rulesConfigured) ...[
-            _buildRulesMigrationNotice(),
-            const SizedBox(height: 12),
-          ],
           if (data.rulesConfigured)
             _buildPeriodSelector()
           else
@@ -175,8 +170,8 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
           const SizedBox(height: 8),
           Text(
             data.rulesConfigured
-                ? 'Estimasi berdasarkan gaji pokok saat ini dan data absensi. Kalender libur serta riwayat perubahan gaji belum tersedia.'
-                : 'Preview hanya menampilkan gaji pokok dari data karyawan; aturan dan absensi belum dihitung.',
+                ? 'Estimasi berdasarkan gaji pokok dan data absensi.'
+                : 'Ringkasan berdasarkan gaji pokok karyawan.',
             style: const TextStyle(color: _muted, fontSize: 10),
           ),
           const SizedBox(height: 22),
@@ -202,34 +197,6 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
               ),
               const SizedBox(height: 10),
             ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRulesMigrationNotice() {
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E6),
-        border: Border.all(color: const Color(0xFFF3D18A)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline, color: Color(0xFF9A6700), size: 19),
-          SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              'Mode preview: tabel atau konfigurasi aturan payroll belum tersedia. Daftar dan total gaji pokok tetap dimuat; perhitungan lengkap dan pengaturan aturan akan aktif setelah migration dijalankan.',
-              style: TextStyle(
-                color: Color(0xFF754F00),
-                fontSize: 11,
-                height: 1.4,
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -283,14 +250,14 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
         border: Border.all(color: _border),
         borderRadius: BorderRadius.circular(11),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.calendar_month_outlined, color: _muted, size: 18),
-          SizedBox(width: 8),
+          const Icon(Icons.calendar_month_outlined, color: _muted, size: 18),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Periode belum dihitung — aturan cutoff belum tersedia',
-              style: TextStyle(color: _muted, fontSize: 11),
+              'Bulan ${_monthName(_selectedMonth.month)} ${_selectedMonth.year}',
+              style: const TextStyle(color: _muted, fontSize: 11),
             ),
           ),
         ],
@@ -305,7 +272,7 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
         value: _formatCurrency(data.monthlyPayroll),
         helper: data.rulesConfigured
             ? 'Estimasi gaji bersih · $month'
-            : 'Mode preview · $month',
+            : 'Gaji pokok · $month',
         icon: Icons.payments_outlined,
         color: const Color(0xFF1554B8),
         background: const Color(0xFFEAF1FF),
@@ -395,14 +362,13 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
                 data.rulesConfigured
                     ? 'Periode ${_dateLabel(data.period.start)} – '
                           '${_dateLabel(data.period.end)}'
-                    : 'Mode preview · periode belum ditentukan',
+                    : 'Bulan ${_monthName(_selectedMonth.month)} '
+                          '${_selectedMonth.year}',
                 style: const TextStyle(color: Color(0xFFDCE8FF), fontSize: 12),
               ),
               const SizedBox(height: 18),
               Text(
-                data.rulesConfigured
-                    ? 'ESTIMASI GAJI BERSIH'
-                    : 'PREVIEW GAJI POKOK',
+                data.rulesConfigured ? 'ESTIMASI GAJI BERSIH' : 'GAJI POKOK',
                 style: const TextStyle(
                   color: Color(0xFFDCE8FF),
                   fontSize: 9,
@@ -533,16 +499,11 @@ class _PayrollManagementPageState extends State<PayrollManagementPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Mode preview — belum ada perhitungan payroll.',
+                'Rincian gaji pokok',
                 style: TextStyle(color: _muted, fontSize: 12),
               ),
               const SizedBox(height: 12),
               _detailLine('Gaji pokok saat ini', employee.baseSalary ?? 0),
-              const SizedBox(height: 8),
-              const Text(
-                'Potongan, uang makan, tunjangan, dan absensi baru dihitung setelah migration aturan payroll tersedia.',
-                style: TextStyle(color: _muted, fontSize: 11),
-              ),
             ],
           ),
           actions: [

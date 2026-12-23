@@ -67,11 +67,6 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
       return;
     }
 
-    if (action == 'edit') {
-      _showMessage('Form edit karyawan akan ditambahkan.');
-      return;
-    }
-
     if (action != 'deactivate') return;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -491,26 +486,6 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
             ],
           ),
           const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: _exportButton(
-                  label: 'Export Excel',
-                  icon: Icons.table_view,
-                  color: const Color(0xFF12883E),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _exportButton(
-                  label: 'Export PDF',
-                  icon: Icons.picture_as_pdf_outlined,
-                  color: const Color(0xFFD13B3B),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           if (pageEmployees.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 28),
@@ -527,9 +502,6 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
               _EmployeeCard(
                 employee: employee,
                 onAction: (action) => _handleEmployeeAction(action, employee),
-                onTrack: () {
-                  _showMessage('Halaman tracking lokasi belum tersedia.');
-                },
               ),
               const SizedBox(height: 10),
             ],
@@ -618,22 +590,6 @@ class _EmployeeManagementPageState extends State<EmployeeManagementPage> {
       ),
       items: items,
       onChanged: onChanged,
-    );
-  }
-
-  Widget _exportButton({
-    required String label,
-    required IconData icon,
-    required Color color,
-  }) {
-    return OutlinedButton.icon(
-      onPressed: () => _showMessage('Fitur export belum tersedia.'),
-      icon: Icon(icon, size: 18, color: color),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: color,
-        side: BorderSide(color: color.withValues(alpha: 0.25)),
-      ),
     );
   }
 
@@ -984,15 +940,10 @@ class _BreakdownCard extends StatelessWidget {
 }
 
 class _EmployeeCard extends StatelessWidget {
-  const _EmployeeCard({
-    required this.employee,
-    required this.onAction,
-    required this.onTrack,
-  });
+  const _EmployeeCard({required this.employee, required this.onAction});
 
   final EmployeeRecord employee;
   final ValueChanged<String> onAction;
-  final VoidCallback onTrack;
 
   @override
   Widget build(BuildContext context) {
@@ -1084,11 +1035,6 @@ class _EmployeeCard extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              TextButton.icon(
-                onPressed: onTrack,
-                icon: const Icon(Icons.location_on_outlined, size: 17),
-                label: const Text('Track Lokasi'),
-              ),
               const Spacer(),
               _Tag(
                 label: employee.statusLabel,
@@ -1107,16 +1053,6 @@ class _EmployeeCard extends StatelessWidget {
                         Icon(Icons.visibility_outlined, size: 18),
                         SizedBox(width: 9),
                         Text('Lihat Detail'),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: const Row(
-                      children: [
-                        Icon(Icons.edit_outlined, size: 18),
-                        SizedBox(width: 9),
-                        Text('Edit Karyawan'),
                       ],
                     ),
                   ),

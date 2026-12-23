@@ -297,18 +297,6 @@ class _EmployeeDetailPageState extends State<EmployeeDetailPage> {
                 label: const Text('Kembali'),
               ),
               OutlinedButton.icon(
-                onPressed: () =>
-                    _showMessage('Fitur lihat lokasi belum tersedia.'),
-                icon: const Icon(Icons.location_on_outlined, size: 17),
-                label: const Text('Lihat Lokasi'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () =>
-                    _showMessage('Form edit karyawan akan ditambahkan.'),
-                icon: const Icon(Icons.edit_outlined, size: 17),
-                label: const Text('Edit'),
-              ),
-              OutlinedButton.icon(
                 onPressed: employee.isActive && !_isDeactivating
                     ? () => _deactivate(employee)
                     : null,

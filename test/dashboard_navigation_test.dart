@@ -32,6 +32,7 @@ void main() {
     expect(_drawerText('Penggajian'), findsNothing);
     expect(_drawerText('Pengumuman'), findsNothing);
     expect(_drawerText('Manajemen Karyawan'), findsNothing);
+    expect(find.text('Muat ulang'), findsNothing);
 
     final profileTile = find.ancestor(
       of: find.descendant(
@@ -76,10 +77,8 @@ void main() {
   });
 }
 
-Finder _drawerText(String text) => find.descendant(
-  of: find.byType(Drawer),
-  matching: find.text(text),
-);
+Finder _drawerText(String text) =>
+    find.descendant(of: find.byType(Drawer), matching: find.text(text));
 
 DashboardData _dashboardData({
   required String role,
