@@ -72,11 +72,13 @@ class EmployeeManagementActions {
       throw ArgumentError.value(role, 'role', 'Role tidak diizinkan.');
     }
 
-    await _invokeAccountManagement({
-      'action': 'change_role',
-      'employee_id': employeeId,
-      'role': role,
-    });
+    await Supabase.instance.client.rpc(
+      'update_employee_role',
+      params: {
+        'p_employee_id': employeeId,
+        'p_role': role,
+      },
+    );
   }
 
   static Future<void> updatePassword({
@@ -97,10 +99,22 @@ class EmployeeManagementActions {
   static Future<void> _invokeAccountManagement(
     Map<String, dynamic> body,
   ) async {
-    final response = await Supabase.instance.client.functions.invoke(
-      'manage-employee-account',
-      body: body,
-    );
+    late final FunctionResponse response;
+    try {
+      response = await Supabase.instance.client.functions.invoke(
+        'manage-employee-account',
+        body: body,
+      );
+    } on FunctionException catch (error) {
+      if (error.status == 404) {
+        throw StateError(
+          'Edge Function manage-employee-account belum di-deploy ke project '
+          'Supabase ini.',
+        );
+      }
+      rethrow;
+    }
+
     if (response.data is! Map || response.data['success'] != true) {
       throw StateError('Pengelolaan akun karyawan gagal: ${response.data}');
     }
