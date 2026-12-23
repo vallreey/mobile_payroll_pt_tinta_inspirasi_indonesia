@@ -98,24 +98,17 @@ void main() {
             announcementData: Future.value(
               AnnouncementData(
                 isSuperAdmin: true,
+                departments: const [],
                 items: [
                   AnnouncementRecord(
-                    id: 'announcement-1',
+                    id: 1,
                     title: 'Pemberitahuan Libur',
                     body: 'Kantor libur pada tanggal merah.',
-                    isPublished: true,
+                    target: allEmployeesTarget,
+                    departmentIds: const [],
+                    departmentNames: const [],
                     createdAt: DateTime(2026, 12, 23),
                     updatedAt: DateTime(2026, 12, 23),
-                    publishedAt: DateTime(2026, 12, 23),
-                  ),
-                  AnnouncementRecord(
-                    id: 'announcement-draft',
-                    title: 'Pengumuman Draft',
-                    body: 'Jadwal belum dikonfirmasi.',
-                    isPublished: false,
-                    createdAt: DateTime(2026, 12, 24),
-                    updatedAt: DateTime(2026, 12, 24),
-                    publishedAt: null,
                   ),
                 ],
               ),
@@ -127,7 +120,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pemberitahuan Libur'), findsOneWidget);
-    expect(find.text('Pengumuman Draft'), findsNothing);
     expect(find.text('Karyawan 4 check-in pukul 08:00.'), findsOneWidget);
     expect(find.text('Karyawan 5 check-in pukul 08:00.'), findsNothing);
 

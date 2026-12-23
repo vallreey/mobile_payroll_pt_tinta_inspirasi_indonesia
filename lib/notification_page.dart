@@ -50,14 +50,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
     return FutureBuilder<AnnouncementData>(
       future: _announcements,
       builder: (context, snapshot) => _buildContent(
-        announcements:
-            snapshot.data?.items
-                .where((announcement) => announcement.isPublished)
-                .toList(growable: false) ??
-            const [],
+        announcements: snapshot.data?.items ?? const [],
         isLoading: !snapshot.hasData && !snapshot.hasError,
         announcementError: snapshot.error,
-        migrationPending: snapshot.data?.migrationPending ?? false,
       ),
     );
   }
@@ -66,7 +61,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
     required List<AnnouncementRecord> announcements,
     required bool isLoading,
     required Object? announcementError,
-    required bool migrationPending,
   }) {
     final items = <_NotificationItem>[
       for (final record in widget.notifications)
@@ -118,8 +112,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           child:
               items.isEmpty &&
                   !isLoading &&
-                  announcementError == null &&
-                  !migrationPending
+                      announcementError == null
               ? const Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
@@ -150,18 +143,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         error: announcementError,
                         onRetry: _reloadAnnouncements,
                       ),
-                    if (migrationPending)
-                      const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text(
-                          'Pengumuman belum tersedia. Jalankan migration Supabase terbaru.',
-                          style: TextStyle(color: _muted, fontSize: 12),
-                        ),
-                      ),
                     if (items.isEmpty &&
-                        (isLoading ||
-                            announcementError != null ||
-                            migrationPending))
+                        (isLoading || announcementError != null))
                       const Padding(
                         padding: EdgeInsets.all(24),
                         child: Text(
@@ -226,7 +209,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                _formatDate(announcement.publishedAt ?? announcement.createdAt),
+                _formatDate(announcement.createdAt),
                 style: const TextStyle(color: _muted, fontSize: 12),
               ),
               const SizedBox(height: 12),
@@ -244,9 +227,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
     );
   }
 
-  static String _formatDate(DateTime date) =>
-      '${date.day.toString().padLeft(2, '0')}-'
-      '${date.month.toString().padLeft(2, '0')}-${date.year}';
+  static String _formatDate(DateTime? date) => date == null
+      ? 'Tanggal tidak tersedia'
+      : '${date.day.toString().padLeft(2, '0')}-'
+            '${date.month.toString().padLeft(2, '0')}-${date.year}';
 }
 
 class _NotificationItem {
@@ -258,7 +242,7 @@ class _NotificationItem {
   _NotificationItem.announcement(AnnouncementRecord value)
     : attendance = null,
       announcement = value,
-      createdAt = value.publishedAt ?? value.createdAt;
+      createdAt = value.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
 
   final AttendanceRecord? attendance;
   final AnnouncementRecord? announcement;
@@ -362,9 +346,7 @@ class _AnnouncementNotificationRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    _NotificationsPageState._formatDate(
-                      announcement.publishedAt ?? announcement.createdAt,
-                    ),
+                    _NotificationsPageState._formatDate(announcement.createdAt),
                     style: const TextStyle(
                       color: _NotificationsPageState._muted,
                       fontSize: 10,

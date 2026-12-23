@@ -19,9 +19,9 @@ class AnnouncementPage extends StatefulWidget {
 
 class _AnnouncementPageState extends State<AnnouncementPage> {
   static const _blue = Color(0xFF2563EB);
-  static const _ink = Color(0xFF172033);
-  static const _muted = Color(0xFF758096);
-  static const _border = Color(0xFFE5E9F0);
+  static const _ink = Color(0xFF172554);
+  static const _muted = Color(0xFF64748B);
+  static const _border = Color(0xFFE2E8F0);
 
   late Future<AnnouncementData> _announcements;
 
@@ -37,10 +37,14 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
     });
   }
 
-  Future<void> _openEditor([AnnouncementRecord? record]) async {
+  Future<void> _openEditor({
+    AnnouncementRecord? record,
+    List<AnnouncementDepartment> departments = const [],
+  }) async {
     final draft = await showDialog<_AnnouncementDraft>(
       context: context,
-      builder: (context) => _AnnouncementEditor(initial: record),
+      builder: (context) =>
+          _AnnouncementEditor(initial: record, departments: departments),
     );
     if (draft == null) return;
 
@@ -49,8 +53,8 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
         id: record?.id,
         title: draft.title,
         body: draft.body,
-        isPublished: draft.isPublished,
-        existingPublishedAt: record?.publishedAt,
+        target: draft.target,
+        departmentIds: draft.departmentIds,
       );
       if (!mounted) return;
       _showMessage(
@@ -116,7 +120,7 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _formatDate(record.publishedAt ?? record.createdAt),
+                _formatDate(record.createdAt),
                 style: const TextStyle(color: _muted, fontSize: 11),
               ),
               const SizedBox(height: 14),
@@ -152,8 +156,8 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
         return Column(
           children: [
             _buildHeader(
-              canCreate:
-                  widget.isSuperAdmin && data != null && !data.migrationPending,
+              canCreate: widget.isSuperAdmin && data != null,
+              departments: data?.departments ?? const [],
             ),
             Expanded(
               child: snapshot.hasError
@@ -168,7 +172,10 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
     );
   }
 
-  Widget _buildHeader({required bool canCreate}) {
+  Widget _buildHeader({
+    required bool canCreate,
+    required List<AnnouncementDepartment> departments,
+  }) {
     return Container(
       height: 66,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -212,7 +219,9 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
           ),
           if (widget.isSuperAdmin)
             IconButton(
-              onPressed: canCreate ? _openEditor : null,
+              onPressed: canCreate
+                  ? () => _openEditor(departments: departments)
+                  : null,
               icon: Icon(
                 Icons.add_circle_outline,
                 color: canCreate ? _blue : _muted,
@@ -231,10 +240,6 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          if (data.migrationPending) ...[
-            _buildMigrationNotice(),
-            const SizedBox(height: 12),
-          ],
           if (data.items.isEmpty)
             _buildEmptyState(data)
           else
@@ -243,41 +248,14 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
                 announcement: announcement,
                 isSuperAdmin: widget.isSuperAdmin,
                 onTap: () => _showDetail(announcement),
-                onEdit: () => _openEditor(announcement),
+                onEdit: () => _openEditor(
+                  record: announcement,
+                  departments: data.departments,
+                ),
                 onDelete: () => _delete(announcement),
               ),
               const SizedBox(height: 10),
             ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMigrationNotice() {
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E6),
-        border: Border.all(color: const Color(0xFFF3D18A)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.info_outline, color: Color(0xFF9A6700), size: 19),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              widget.isSuperAdmin
-                  ? 'Mode preview: tabel atau kolom pengumuman belum sesuai. Halaman tetap dapat dilihat, tetapi fitur buat, edit, dan hapus aktif setelah migration Supabase dijalankan.'
-                  : 'Tabel atau kolom pengumuman belum tersedia. Halaman Notifikasi akan memuat pengumuman setelah migration Supabase dijalankan.',
-              style: const TextStyle(
-                color: Color(0xFF754F00),
-                fontSize: 11,
-                height: 1.4,
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -292,9 +270,7 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
           const Icon(Icons.campaign_outlined, color: _blue, size: 42),
           const SizedBox(height: 12),
           Text(
-            data.migrationPending
-                ? 'Pengumuman belum dapat dimuat.'
-                : widget.isSuperAdmin
+            widget.isSuperAdmin
                 ? 'Belum ada pengumuman.'
                 : 'Belum ada pengumuman untuk ditampilkan.',
             textAlign: TextAlign.center,
@@ -304,10 +280,10 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
               fontWeight: FontWeight.w600,
             ),
           ),
-          if (widget.isSuperAdmin && !data.migrationPending) ...[
+          if (widget.isSuperAdmin) ...[
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: _openEditor,
+              onPressed: () => _openEditor(departments: data.departments),
               icon: const Icon(Icons.add),
               label: const Text('Buat pengumuman'),
             ),
@@ -354,7 +330,8 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
     );
   }
 
-  static String _formatDate(DateTime date) {
+  static String _formatDate(DateTime? date) {
+    if (date == null) return 'Tanggal tidak tersedia';
     const months = [
       'Januari',
       'Februari',
@@ -390,11 +367,6 @@ class _AnnouncementCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final published = announcement.isPublished;
-    final statusColor = published
-        ? const Color(0xFF16834A)
-        : const Color(0xFFD97706);
-
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(14),
@@ -440,7 +412,7 @@ class _AnnouncementCard extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           _AnnouncementPageState._formatDate(
-                            announcement.publishedAt ?? announcement.createdAt,
+                            announcement.createdAt,
                           ),
                           style: const TextStyle(
                             color: _AnnouncementPageState._muted,
@@ -490,15 +462,20 @@ class _AnnouncementCard extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.1),
+                    color: const Color(0xFFEAF1FF),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Text(
-                    published ? 'Dipublikasikan' : 'Draft',
-                    style: TextStyle(
-                      color: statusColor,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w600,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 240),
+                    child: Text(
+                      announcement.audienceLabel,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _AnnouncementPageState._blue,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -512,29 +489,32 @@ class _AnnouncementCard extends StatelessWidget {
 }
 
 class _AnnouncementEditor extends StatefulWidget {
-  const _AnnouncementEditor({this.initial});
+  const _AnnouncementEditor({required this.departments, this.initial});
 
   final AnnouncementRecord? initial;
+  final List<AnnouncementDepartment> departments;
 
   @override
   State<_AnnouncementEditor> createState() => _AnnouncementEditorState();
 }
 
 class _AnnouncementEditorState extends State<_AnnouncementEditor> {
-  static const _ink = Color(0xFF172033);
-  static const _muted = Color(0xFF758096);
+  static const _ink = Color(0xFF172554);
+  static const _muted = Color(0xFF64748B);
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
   late final TextEditingController _bodyController;
-  late bool _isPublished;
+  late String _target;
+  late Set<int> _selectedDepartmentIds;
 
   @override
   void initState() {
     super.initState();
     _titleController = TextEditingController(text: widget.initial?.title ?? '');
     _bodyController = TextEditingController(text: widget.initial?.body ?? '');
-    _isPublished = widget.initial?.isPublished ?? false;
+    _target = widget.initial?.target ?? allEmployeesTarget;
+    _selectedDepartmentIds = widget.initial?.departmentIds.toSet() ?? <int>{};
   }
 
   @override
@@ -558,7 +538,7 @@ class _AnnouncementEditorState extends State<_AnnouncementEditor> {
             children: [
               TextFormField(
                 controller: _titleController,
-                maxLength: 120,
+                maxLength: 150,
                 decoration: const InputDecoration(
                   labelText: 'Judul',
                   border: OutlineInputBorder(),
@@ -572,7 +552,6 @@ class _AnnouncementEditorState extends State<_AnnouncementEditor> {
                 controller: _bodyController,
                 minLines: 5,
                 maxLines: 9,
-                maxLength: 5000,
                 decoration: const InputDecoration(
                   labelText: 'Isi pengumuman',
                   alignLabelWithHint: true,
@@ -582,19 +561,53 @@ class _AnnouncementEditorState extends State<_AnnouncementEditor> {
                     ? 'Isi pengumuman wajib diisi.'
                     : null,
               ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Publikasikan',
-                  style: TextStyle(color: _ink, fontSize: 13),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _target,
+                decoration: const InputDecoration(
+                  labelText: 'Target pengumuman',
+                  border: OutlineInputBorder(),
                 ),
-                subtitle: const Text(
-                  'Karyawan dapat melihat pengumuman yang dipublikasikan.',
-                  style: TextStyle(color: _muted, fontSize: 10),
-                ),
-                value: _isPublished,
-                onChanged: (value) => setState(() => _isPublished = value),
+                items: const [
+                  DropdownMenuItem(
+                    value: allEmployeesTarget,
+                    child: Text('Semua karyawan'),
+                  ),
+                  DropdownMenuItem(
+                    value: departmentTarget,
+                    child: Text('Departemen tertentu'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _target = value);
+                },
               ),
+              if (_target == departmentTarget) ...[
+                const SizedBox(height: 10),
+                if (widget.departments.isEmpty)
+                  const Text(
+                    'Belum ada data departemen.',
+                    style: TextStyle(color: _muted, fontSize: 11),
+                  )
+                else
+                  for (final department in widget.departments)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(
+                        department.name,
+                        style: const TextStyle(color: _ink, fontSize: 12),
+                      ),
+                      value: _selectedDepartmentIds.contains(department.id),
+                      onChanged: (selected) => setState(() {
+                        if (selected == true) {
+                          _selectedDepartmentIds.add(department.id);
+                        } else {
+                          _selectedDepartmentIds.remove(department.id);
+                        }
+                      }),
+                    ),
+              ],
             ],
           ),
         ),
@@ -616,7 +629,8 @@ class _AnnouncementEditorState extends State<_AnnouncementEditor> {
       _AnnouncementDraft(
         title: _titleController.text,
         body: _bodyController.text,
-        isPublished: _isPublished,
+        target: _target,
+        departmentIds: _selectedDepartmentIds.toList(growable: false),
       ),
     );
   }
@@ -626,10 +640,12 @@ class _AnnouncementDraft {
   const _AnnouncementDraft({
     required this.title,
     required this.body,
-    required this.isPublished,
+    required this.target,
+    required this.departmentIds,
   });
 
   final String title;
   final String body;
-  final bool isPublished;
+  final String target;
+  final List<int> departmentIds;
 }

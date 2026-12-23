@@ -263,9 +263,11 @@ class PayrollAttendance {
   final String? checkOut;
   final String? approvalStatus;
 
+  bool get isApproved => approvalStatus?.toLowerCase() == 'approved';
+
   bool get isApprovedLeave {
     final normalizedStatus = status.toLowerCase();
-    return approvalStatus?.toLowerCase() == 'approved' &&
+    return isApproved &&
         (normalizedStatus.contains('cuti') ||
             normalizedStatus.contains('izin'));
   }

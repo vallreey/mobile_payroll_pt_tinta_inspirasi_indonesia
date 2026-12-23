@@ -20,9 +20,9 @@ class PayrollSettingsPage extends StatefulWidget {
 }
 
 class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
-  static const _ink = Color(0xFF172033);
-  static const _muted = Color(0xFF758096);
-  static const _border = Color(0xFFE5E9F0);
+  static const _ink = Color(0xFF172554);
+  static const _muted = Color(0xFF64748B);
+  static const _border = Color(0xFFE2E8F0);
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _cutoffController;
@@ -488,6 +488,8 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
     } on PostgrestException catch (error) {
       if (mounted) _showSaveError(error.message);
     } on AuthException catch (error) {
+      if (mounted) _showSaveError(error.message);
+    } on StateError catch (error) {
       if (mounted) _showSaveError(error.message);
     } finally {
       if (mounted) setState(() => _saving = false);

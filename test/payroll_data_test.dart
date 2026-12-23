@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/payroll_data.dart';
 import 'package:payroll_pt_tinta_inspirasi_indonesia_mobile/payroll_rules.dart';
 
@@ -9,26 +8,6 @@ void main() {
 
     expect(period.start, DateTime(2026, 5, 21));
     expect(period.end, DateTime(2026, 6, 20));
-  });
-
-  test('wrapped PostgREST missing-table errors enable payroll preview', () {
-    final error = PostgrestException(
-      message:
-          '{"code":"PGRST205","message":"Could not find the table '
-          '\'public.tbl_aturan_penggajian\' in the schema cache"}',
-      code: '404',
-    );
-
-    expect(PayrollData.isMissingRulesSchemaError(error), isTrue);
-    expect(
-      PayrollData.isMissingRulesSchemaError(
-        PostgrestException(
-          message: 'permission denied for table tbl_aturan_penggajian',
-          code: '403',
-        ),
-      ),
-      isFalse,
-    );
   });
 
   test('combined thresholds use lower earnings and higher deductions', () {
@@ -98,21 +77,21 @@ void main() {
           status: 'terlambat',
           checkIn: '09:00',
           checkOut: '17:00',
-          approvalStatus: null,
+          approvalStatus: 'approved',
         ),
         PayrollAttendance(
           date: '2026-06-02',
           status: 'alpha',
           checkIn: null,
           checkOut: null,
-          approvalStatus: null,
+          approvalStatus: 'approved',
         ),
         PayrollAttendance(
           date: '2026-06-03',
           status: 'alpha',
           checkIn: null,
           checkOut: null,
-          approvalStatus: null,
+          approvalStatus: 'approved',
         ),
         PayrollAttendance(
           date: '2026-06-03',
@@ -126,7 +105,7 @@ void main() {
           status: 'setengah_hari',
           checkIn: '09:00',
           checkOut: '12:00',
-          approvalStatus: null,
+          approvalStatus: 'approved',
         ),
       ],
     );
@@ -138,5 +117,63 @@ void main() {
     expect(result.mealDeductions, 6000);
     expect(result.absenceDeduction, 100000);
     expect(result.net, 2104000);
+  });
+
+  test('payroll calculation ignores unapproved attendance records', () {
+    const employee = PayrollEmployee(
+      id: 1,
+      name: 'Karyawan',
+      position: null,
+      department: null,
+      baseSalary: 2200000,
+      status: 'aktif',
+    );
+    final result = PayrollResult.calculate(
+      employee: employee,
+      settings: PayrollSettings.defaults,
+      period: PayrollPeriod(
+        start: DateTime(2026, 6, 1),
+        end: DateTime(2026, 6, 5),
+      ),
+      attendance: const [
+        PayrollAttendance(
+          date: '2026-06-01',
+          status: 'alpha',
+          checkIn: null,
+          checkOut: null,
+          approvalStatus: 'pending',
+        ),
+        PayrollAttendance(
+          date: '2026-06-02',
+          status: 'terlambat',
+          checkIn: '09:00',
+          checkOut: '17:00',
+          approvalStatus: 'rejected',
+        ),
+      ],
+    );
+
+    expect(result.absenceDays, 0);
+    expect(result.lateDays, 0);
+    expect(result.absenceDeduction, 0);
+  });
+
+  test('saved payroll record uses persisted amounts and approval status', () {
+    final record = PayrollSavedRecord.fromMap({
+      'id_karyawan': 10,
+      'gaji_pokok': 3000000,
+      'tunjangan': 250000,
+      'potongan_absensi': 50000,
+      'pph21': 0,
+      'bpjs_tk': 0,
+      'bpjs_kes': 0,
+      'gaji_bersih': 3200000,
+      'status': 'pending_approval',
+    });
+
+    expect(record.grossSalary, 3250000);
+    expect(record.totalDeductions, 50000);
+    expect(record.netSalary, 3200000);
+    expect(record.status, 'pending_approval');
   });
 }

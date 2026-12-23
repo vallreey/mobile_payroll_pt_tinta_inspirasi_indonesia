@@ -8,32 +8,32 @@ class PayrollData {
     required this.settings,
     required this.period,
     required this.results,
-    required this.rulesConfigured,
+    required this.savedPayrolls,
   });
 
   final List<PayrollEmployee> employees;
   final PayrollSettings settings;
   final PayrollPeriod period;
   final List<PayrollResult> results;
-  final bool rulesConfigured;
+  final Map<int, PayrollSavedRecord> savedPayrolls;
 
   List<PayrollEmployee> get activeEmployees =>
       employees.where((employee) => employee.isActive).toList(growable: false);
 
   num get monthlyPayroll => results.fold(
     0,
-    (total, result) => total + (result.employee.isActive ? result.net : 0),
+    (total, result) => total + _includedPayrollAmount(result, result.net),
   );
 
   num get grossPayroll => results.fold(
     0,
-    (total, result) => total + (result.employee.isActive ? result.gross : 0),
+    (total, result) => total + _includedPayrollAmount(result, result.gross),
   );
 
   num get totalDeductions => results.fold(
     0,
     (total, result) =>
-        total + (result.employee.isActive ? result.totalDeductions : 0),
+        total + _includedPayrollAmount(result, result.totalDeductions),
   );
 
   int get employeesWithSalary =>
@@ -41,6 +41,9 @@ class PayrollData {
 
   int get employeesWithoutSalary =>
       activeEmployees.length - employeesWithSalary;
+
+  num _includedPayrollAmount(PayrollResult result, num amount) =>
+      result.employee.isActive || result.savedRecord != null ? amount : 0;
 
   static Future<PayrollData> load({required DateTime month}) async {
     final client = Supabase.instance.client;
@@ -51,38 +54,32 @@ class PayrollData {
 
     final account = await client
         .from('tbl_pengguna')
-        .select('role')
+        .select('role,status,status_persetujuan')
         .eq('auth_id', user.id)
         .maybeSingle();
-    if (account?['role'] != 'super_admin') {
+    if (account?['role'] != 'super_admin' ||
+        account?['status'] != 'aktif' ||
+        account?['status_persetujuan'] != 'approved') {
       throw StateError('Halaman penggajian hanya dapat diakses superadmin.');
     }
 
-    PayrollSettings settings;
-    var rulesConfigured = true;
-    try {
-      final settingsRow = await client
-          .from('tbl_aturan_penggajian')
-          .select('konfigurasi')
-          .eq('id', 1)
-          .maybeSingle();
-      if (settingsRow == null) {
-        rulesConfigured = false;
-        settings = PayrollSettings.defaults;
-      } else if (settingsRow['konfigurasi'] is Map) {
-        settings = PayrollSettings.fromJson(
-          Map<String, dynamic>.from(settingsRow['konfigurasi'] as Map),
-        );
-      } else {
-        throw const FormatException(
-          'Konfigurasi aturan penggajian tidak valid.',
-        );
-      }
-    } on PostgrestException catch (error) {
-      if (!isMissingRulesSchemaError(error)) rethrow;
-      rulesConfigured = false;
-      settings = PayrollSettings.defaults;
+    final settingsRow = await client
+        .from('tbl_pengaturan_aplikasi')
+        .select('nilai')
+        .eq('kunci', 'aturan_penggajian')
+        .maybeSingle();
+    if (settingsRow == null) {
+      throw StateError(
+        'Aturan penggajian belum tersimpan di Supabase. '
+        'Pastikan migration dan data aturannya sudah diterapkan.',
+      );
     }
+    if (settingsRow['nilai'] is! Map) {
+      throw const FormatException('Konfigurasi aturan penggajian tidak valid.');
+    }
+    final settings = PayrollSettings.fromJson(
+      Map<String, dynamic>.from(settingsRow['nilai'] as Map),
+    );
     _validateSettings(settings);
 
     final period = PayrollPeriod.forMonth(month, settings.cutoffDay);
@@ -119,19 +116,17 @@ class PayrollData {
         .toList(growable: false);
 
     final employeeIds = employees.map((employee) => employee.id).toList();
-    final List<Map<String, dynamic>> attendanceRows;
-    if (employeeIds.isEmpty || !rulesConfigured) {
-      attendanceRows = const [];
-    } else {
-      attendanceRows = await client
-          .from('tbl_absensi')
-          .select(
-            'id_karyawan,tanggal,jam_masuk,jam_keluar,status,status_persetujuan',
-          )
-          .inFilter('id_karyawan', employeeIds)
-          .gte('tanggal', _dateKey(period.start))
-          .lte('tanggal', _dateKey(period.end));
-    }
+    final List<Map<String, dynamic>> attendanceRows = employeeIds.isEmpty
+        ? const []
+        : await client
+              .from('tbl_absensi')
+              .select(
+                'id_karyawan,tanggal,jam_masuk,jam_keluar,status,status_persetujuan',
+              )
+              .inFilter('id_karyawan', employeeIds)
+              .eq('status_persetujuan', 'approved')
+              .gte('tanggal', _dateKey(period.start))
+              .lte('tanggal', _dateKey(period.end));
 
     final attendanceByEmployee = <int, List<PayrollAttendance>>{};
     for (final row in attendanceRows) {
@@ -141,9 +136,6 @@ class PayrollData {
         throw const FormatException(
           'Data absensi memiliki ID karyawan atau tanggal yang tidak valid.',
         );
-      }
-      if (row['status_persetujuan']?.toString().toLowerCase() == 'rejected') {
-        continue;
       }
       attendanceByEmployee
           .putIfAbsent(id, () => [])
@@ -158,6 +150,67 @@ class PayrollData {
           );
     }
 
+    if (employeeIds.isNotEmpty) {
+      final leaveRows = await client
+          .from('tbl_izin_cuti')
+          .select('id_karyawan,jenis,tanggal_mulai,tanggal_selesai,status')
+          .inFilter('id_karyawan', employeeIds)
+          .eq('status', 'approved')
+          .lte('tanggal_mulai', _dateKey(period.end))
+          .gte('tanggal_selesai', _dateKey(period.start));
+
+      for (final row in leaveRows) {
+        final employeeId = _intValue(row['id_karyawan']);
+        final start = DateTime.tryParse(row['tanggal_mulai']?.toString() ?? '');
+        final end = DateTime.tryParse(row['tanggal_selesai']?.toString() ?? '');
+        final leaveType = row['jenis']?.toString();
+        if (employeeId == null ||
+            start == null ||
+            end == null ||
+            leaveType == null ||
+            leaveType.isEmpty) {
+          throw const FormatException(
+            'Data cuti memiliki karyawan, tanggal, atau jenis yang tidak valid.',
+          );
+        }
+
+        final firstDay = start.isAfter(period.start) ? start : period.start;
+        final lastDay = end.isBefore(period.end) ? end : period.end;
+        for (
+          var date = firstDay;
+          !date.isAfter(lastDay);
+          date = date.add(const Duration(days: 1))
+        ) {
+          if (date.weekday > DateTime.friday) continue;
+          attendanceByEmployee
+              .putIfAbsent(employeeId, () => [])
+              .add(
+                PayrollAttendance(
+                  date: _dateKey(date),
+                  status: leaveType,
+                  checkIn: null,
+                  checkOut: null,
+                  approvalStatus: 'approved',
+                ),
+              );
+        }
+      }
+    }
+
+    final payrollRows = await client
+        .from('tbl_penggajian')
+        .select(
+          'id_karyawan,gaji_pokok,tunjangan,potongan_absensi,pph21,bpjs_tk,'
+          'bpjs_kes,gaji_bersih,component_details,status',
+        )
+        .eq('bulan', period.end.month)
+        .eq('tahun', period.end.year);
+    final savedPayrolls = <int, PayrollSavedRecord>{};
+    for (final row in payrollRows) {
+      final savedRecord = PayrollSavedRecord.fromMap(row);
+      savedPayrolls[savedRecord.employeeId] = savedRecord;
+    }
+
     final results = employees
         .map(
           (employee) => PayrollResult.calculate(
@@ -165,6 +218,7 @@ class PayrollData {
             settings: settings,
             period: period,
             attendance: attendanceByEmployee[employee.id] ?? const [],
+            savedRecord: savedPayrolls[employee.id],
           ),
         )
         .toList(growable: false);
@@ -174,20 +228,112 @@ class PayrollData {
       settings: settings,
       period: period,
       results: results,
-      rulesConfigured: rulesConfigured,
+      savedPayrolls: savedPayrolls,
     );
   }
 
-  static bool isMissingRulesSchemaError(PostgrestException error) {
-    final message = '${error.message} ${error.details}'.toLowerCase();
-    final mentionsRulesTable = message.contains('tbl_aturan_penggajian');
-    return error.code == 'PGRST205' ||
-        error.code == '42P01' ||
-        (mentionsRulesTable &&
-            (error.code == '404' ||
-                error.code == '42703' ||
-                message.contains('pgrst205') ||
-                message.contains('could not find the table')));
+  static Future<int> savePayroll(PayrollData data) async {
+    final client = Supabase.instance.client;
+    await _requireSuperAdminAccount();
+    final period = data.period;
+    final existingRows = await client
+        .from('tbl_penggajian')
+        .select('id_karyawan')
+        .eq('bulan', period.end.month)
+        .eq('tahun', period.end.year);
+    final existingIds = existingRows
+        .map((row) => _intValue(row['id_karyawan']))
+        .whereType<int>()
+        .toSet();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final rows = data.results
+        .where(
+          (result) =>
+              result.employee.isActive &&
+              result.employee.hasSalary &&
+              !existingIds.contains(result.employee.id),
+        )
+        .map((result) {
+          final earningComponents = result.earningComponents.fold<num>(
+            0,
+            (total, item) => total + item.amount,
+          );
+          final componentDeductions = result.deductionComponents.fold<num>(
+            0,
+            (total, item) => total + item.amount,
+          );
+          final mealAndBenefits = result.mealAllowance + earningComponents;
+          final attendanceDeductions =
+              result.absenceDeduction +
+              result.mealDeductions +
+              componentDeductions;
+          return {
+            'id_karyawan': result.employee.id,
+            'bulan': period.end.month,
+            'tahun': period.end.year,
+            'gaji_pokok': result.employee.baseSalary ?? 0,
+            'tunjangan': mealAndBenefits,
+            'potongan_absensi': attendanceDeductions,
+            'pph21': 0,
+            'bpjs_tk': 0,
+            'bpjs_kes': 0,
+            'gaji_bersih': result.net,
+            'component_details': {
+              'period_start': _dateKey(period.start),
+              'period_end': _dateKey(period.end),
+              'pph21_configured': false,
+              'bpjs_configured': false,
+              'meal_allowance': result.mealAllowance,
+              'meal_deductions': result.mealDeductions,
+              'absence_deduction': result.absenceDeduction,
+              'late_days': result.lateDays,
+              'missing_punch_days': result.missingPunchDays,
+              'half_day_days': result.halfDayDays,
+              'absence_days': result.absenceDays,
+              'approved_leave_days': result.approvedLeaveDays,
+              'earning_components': result.earningComponents
+                  .map((item) => {'name': item.name, 'amount': item.amount})
+                  .toList(growable: false),
+              'deduction_components': result.deductionComponents
+                  .map((item) => {'name': item.name, 'amount': item.amount})
+                  .toList(growable: false),
+            },
+            'status': 'pending_approval',
+            'created_at': now,
+            'updated_at': now,
+          };
+        })
+        .toList(growable: false);
+
+    if (rows.isEmpty) return 0;
+    final insertedRows = await client
+        .from('tbl_penggajian')
+        .upsert(
+          rows,
+          onConflict: 'id_karyawan,bulan,tahun',
+          ignoreDuplicates: true,
+        )
+        .select('id_penggajian');
+    return insertedRows.length;
+  }
+
+  static Future<void> _requireSuperAdminAccount() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) {
+      throw StateError('Sesi login tidak ditemukan. Silakan login kembali.');
+    }
+    final account = await client
+        .from('tbl_pengguna')
+        .select('role,status,status_persetujuan')
+        .eq('auth_id', user.id)
+        .maybeSingle();
+    if (account == null ||
+        account['role'] != 'super_admin' ||
+        account['status'] != 'aktif' ||
+        account['status_persetujuan'] != 'approved') {
+      throw StateError('Akun tidak memiliki akses penggajian.');
+    }
   }
 
   static void _validateSettings(PayrollSettings settings) {
@@ -242,6 +388,62 @@ class PayrollEmployee {
   bool get hasSalary => baseSalary != null && baseSalary! > 0;
 }
 
+class PayrollSavedRecord {
+  const PayrollSavedRecord({
+    required this.employeeId,
+    required this.baseSalary,
+    required this.allowances,
+    required this.attendanceDeductions,
+    required this.pph21,
+    required this.bpjsTk,
+    required this.bpjsKes,
+    required this.netSalary,
+    required this.status,
+  });
+
+  final int employeeId;
+  final num baseSalary;
+  final num allowances;
+  final num attendanceDeductions;
+  final num pph21;
+  final num bpjsTk;
+  final num bpjsKes;
+  final num netSalary;
+  final String status;
+
+  num get grossSalary => baseSalary + allowances;
+
+  num get totalDeductions => attendanceDeductions + pph21 + bpjsTk + bpjsKes;
+
+  factory PayrollSavedRecord.fromMap(Map<String, dynamic> row) {
+    final employeeId = PayrollData._intValue(row['id_karyawan']);
+    final status = row['status']?.toString();
+    if (employeeId == null || status == null || status.isEmpty) {
+      throw const FormatException('Data payroll tersimpan tidak valid.');
+    }
+
+    num requiredAmount(String column) {
+      final amount = PayrollData._numValue(row[column]);
+      if (amount == null) {
+        throw FormatException('Kolom payroll $column tidak valid.');
+      }
+      return amount;
+    }
+
+    return PayrollSavedRecord(
+      employeeId: employeeId,
+      baseSalary: requiredAmount('gaji_pokok'),
+      allowances: requiredAmount('tunjangan'),
+      attendanceDeductions: requiredAmount('potongan_absensi'),
+      pph21: requiredAmount('pph21'),
+      bpjsTk: requiredAmount('bpjs_tk'),
+      bpjsKes: requiredAmount('bpjs_kes'),
+      netSalary: requiredAmount('gaji_bersih'),
+      status: status,
+    );
+  }
+}
+
 class PayrollResult {
   const PayrollResult({
     required this.employee,
@@ -255,6 +457,7 @@ class PayrollResult {
     required this.absenceDeduction,
     required this.earningComponents,
     required this.deductionComponents,
+    this.savedRecord,
   });
 
   final PayrollEmployee employee;
@@ -268,19 +471,28 @@ class PayrollResult {
   final num absenceDeduction;
   final List<PayrollComponentAmount> earningComponents;
   final List<PayrollComponentAmount> deductionComponents;
+  final PayrollSavedRecord? savedRecord;
 
-  num get gross => !employee.isActive
-      ? 0
-      : (employee.baseSalary ?? 0) +
-            mealAllowance +
-            earningComponents.fold(0, (total, item) => total + item.amount);
+  num get gross =>
+      savedRecord?.grossSalary ??
+      (!employee.isActive
+          ? 0
+          : (employee.baseSalary ?? 0) +
+                mealAllowance +
+                earningComponents.fold(
+                  0,
+                  (total, item) => total + item.amount,
+                ));
 
   num get totalDeductions =>
-      absenceDeduction +
-      mealDeductions +
-      deductionComponents.fold(0, (total, item) => total + item.amount);
+      savedRecord?.totalDeductions ??
+      (absenceDeduction +
+          mealDeductions +
+          deductionComponents.fold(0, (total, item) => total + item.amount));
 
-  num get net {
+  num get net => savedRecord?.netSalary ?? _calculatedNet;
+
+  num get _calculatedNet {
     final result = gross - totalDeductions;
     return result < 0 ? 0 : result;
   }
@@ -290,6 +502,7 @@ class PayrollResult {
     required PayrollSettings settings,
     required PayrollPeriod period,
     required List<PayrollAttendance> attendance,
+    PayrollSavedRecord? savedRecord,
   }) {
     if (!employee.isActive) {
       return PayrollResult(
@@ -304,15 +517,19 @@ class PayrollResult {
         absenceDeduction: 0,
         earningComponents: const [],
         deductionComponents: const [],
+        savedRecord: savedRecord,
       );
     }
 
-    final approvedLeaveDates = attendance
+    final approvedAttendance = attendance
+        .where((row) => row.isApproved)
+        .toList(growable: false);
+    final approvedLeaveDates = approvedAttendance
         .where((row) => row.isApprovedLeave)
         .map((row) => row.date)
         .toSet();
     int uniqueDays(bool Function(PayrollAttendance) predicate) =>
-        attendance.where(predicate).map((row) => row.date).toSet().length;
+        approvedAttendance.where(predicate).map((row) => row.date).toSet().length;
     final lateDays = uniqueDays((row) => row.isLate);
     final missingPunchDays = uniqueDays((row) => row.hasMissingPunch);
     final halfDayDays = uniqueDays((row) => row.isHalfDay);
@@ -358,6 +575,7 @@ class PayrollResult {
       deductionComponents: componentAmounts
           .where((item) => item.category == PayrollCategory.deduction)
           .toList(growable: false),
+      savedRecord: savedRecord,
     );
   }
 }

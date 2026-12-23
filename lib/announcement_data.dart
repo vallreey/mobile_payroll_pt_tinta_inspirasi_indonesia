@@ -4,12 +4,12 @@ class AnnouncementData {
   const AnnouncementData({
     required this.isSuperAdmin,
     required this.items,
-    this.migrationPending = false,
+    required this.departments,
   });
 
   final bool isSuperAdmin;
   final List<AnnouncementRecord> items;
-  final bool migrationPending;
+  final List<AnnouncementDepartment> departments;
 
   static Future<AnnouncementData> load({required bool isSuperAdmin}) async {
     final client = Supabase.instance.client;
@@ -20,7 +20,7 @@ class AnnouncementData {
 
     final account = await client
         .from('tbl_pengguna')
-        .select('role,status,status_persetujuan')
+        .select('id_pengguna,role,status,status_persetujuan')
         .eq('auth_id', user.id)
         .maybeSingle();
     if (account == null) {
@@ -36,128 +36,115 @@ class AnnouncementData {
       throw StateError('Role akun tidak sesuai dengan halaman pengumuman.');
     }
 
-    try {
-      final List<Map<String, dynamic>> rows;
-      if (isSuperAdmin) {
-        rows = await client
-            .from('tbl_pengumuman')
-            .select(
-              'id,title,body,is_published,created_at,updated_at,published_at',
-            )
-            .order('created_at', ascending: false);
-      } else {
-        rows = await client
-            .from('tbl_pengumuman')
-            .select(
-              'id,title,body,is_published,created_at,updated_at,published_at',
-            )
-            .eq('is_published', true)
-            .order('published_at', ascending: false);
-      }
+    final rows = await client
+        .from('tbl_pengumuman')
+        .select(
+          'id_pengumuman,judul,isi,target,id_departemen,dibuat_oleh,'
+          'created_at,updated_at',
+        )
+        .order('created_at', ascending: false);
 
-      return AnnouncementData(
-        isSuperAdmin: isSuperAdmin,
-        items: rows.map(AnnouncementRecord.fromMap).toList(growable: false),
-      );
-    } on PostgrestException catch (error) {
-      if (!isMissingAnnouncementsSchemaError(error)) rethrow;
-      return AnnouncementData(
-        isSuperAdmin: isSuperAdmin,
-        items: const [],
-        migrationPending: true,
-      );
+    final announcementIds = rows
+        .map((row) => _intValue(row['id_pengumuman']))
+        .whereType<int>()
+        .toList(growable: false);
+    final departmentLinks = announcementIds.isEmpty
+        ? <Map<String, dynamic>>[]
+        : await client
+              .from('tbl_pengumuman_departemen')
+              .select('id_pengumuman,id_departemen')
+              .inFilter('id_pengumuman', announcementIds);
+    final departmentRows = await client
+        .from('tbl_departemen')
+        .select('id_departemen,nama_departemen')
+        .order('nama_departemen');
+
+    final departmentNames = <int, String>{};
+    for (final row in departmentRows) {
+      final id = _intValue(row['id_departemen']);
+      final name = row['nama_departemen']?.toString();
+      if (id != null && name != null) departmentNames[id] = name;
     }
-  }
 
-  static bool isMissingAnnouncementsSchemaError(PostgrestException error) {
-    final message = '${error.message} ${error.details}'.toLowerCase();
-    final mentionsAnnouncementsTable = message.contains('tbl_pengumuman');
-    final expectedColumnIsMissing =
-        [
-          'id',
-          'title',
-          'body',
-          'is_published',
-          'created_at',
-          'updated_at',
-          'published_at',
-        ].any(
-          (column) =>
-              message.contains('tbl_pengumuman.$column') ||
-              message.contains('tbl_pengumuman"."$column'),
-        );
-    return error.code == 'PGRST205' ||
-        error.code == '42P01' ||
-        (mentionsAnnouncementsTable &&
-            (error.code == '404' ||
-                error.code == '42703' ||
-                message.contains('pgrst205') ||
-                message.contains('could not find the table') ||
-                (expectedColumnIsMissing &&
-                    (message.contains('does not exist') ||
-                        message.contains('could not find')))));
+    final linkedIds = <int, Set<int>>{};
+    for (final row in departmentLinks) {
+      final announcementId = _intValue(row['id_pengumuman']);
+      final departmentId = _intValue(row['id_departemen']);
+      if (announcementId != null && departmentId != null) {
+        linkedIds.putIfAbsent(announcementId, () => <int>{}).add(departmentId);
+      }
+    }
+
+    final items = rows
+        .map(
+          (row) => AnnouncementRecord.fromMap(
+            row,
+            departmentNames: departmentNames,
+            linkedDepartmentIds:
+                linkedIds[_intValue(row['id_pengumuman'])] ?? const {},
+          ),
+        )
+        .toList(growable: false);
+
+    return AnnouncementData(
+      isSuperAdmin: isSuperAdmin,
+      items: items,
+      departments: departmentNames.entries
+          .map(
+            (entry) => AnnouncementDepartment(id: entry.key, name: entry.value),
+          )
+          .toList(growable: false),
+    );
   }
 
   static Future<void> save({
-    String? id,
+    int? id,
     required String title,
     required String body,
-    required bool isPublished,
-    DateTime? existingPublishedAt,
+    required String target,
+    required List<int> departmentIds,
   }) async {
     final cleanTitle = title.trim();
     final cleanBody = body.trim();
-    if (cleanTitle.isEmpty || cleanTitle.length > 120) {
-      throw const FormatException('Judul harus berisi 1–120 karakter.');
+    if (cleanTitle.isEmpty || cleanTitle.length > 150) {
+      throw const FormatException('Judul harus berisi 1–150 karakter.');
     }
-    if (cleanBody.isEmpty || cleanBody.length > 5000) {
-      throw const FormatException('Isi harus berisi 1–5000 karakter.');
+    if (cleanBody.isEmpty) {
+      throw const FormatException('Isi pengumuman wajib diisi.');
+    }
+    if (target != allEmployeesTarget && target != departmentTarget) {
+      throw const FormatException('Target pengumuman tidak valid.');
+    }
+    final cleanDepartmentIds = departmentIds.toSet().toList()..sort();
+    if (target == departmentTarget && cleanDepartmentIds.isEmpty) {
+      throw const FormatException('Pilih minimal satu departemen.');
     }
 
     final client = Supabase.instance.client;
-    final userId = client.auth.currentUser?.id;
-    if (userId == null) {
+    final user = client.auth.currentUser;
+    if (user == null) {
       throw StateError('Sesi login tidak ditemukan. Silakan login kembali.');
     }
-
-    final now = DateTime.now();
-    final publishedAt = isPublished
-        ? (existingPublishedAt ?? now).toIso8601String()
-        : null;
-    final values = {
-      'title': cleanTitle,
-      'body': cleanBody,
-      'is_published': isPublished,
-      'updated_at': now.toIso8601String(),
-      'published_at': publishedAt,
-    };
-
-    if (id == null) {
-      await client
-          .from('tbl_pengumuman')
-          .insert({...values, 'created_by': userId})
-          .select('id')
-          .single();
-      return;
-    }
-
-    final updated = await client
-        .from('tbl_pengumuman')
-        .update(values)
-        .eq('id', id)
-        .select('id')
-        .maybeSingle();
-    if (updated == null) {
-      throw StateError('Pengumuman tidak ditemukan atau akses ditolak.');
-    }
+    await client.rpc(
+      'save_announcement',
+      params: {
+        'p_id_pengumuman': id,
+        'p_judul': cleanTitle,
+        'p_isi': cleanBody,
+        'p_target': target,
+        'p_department_ids': target == departmentTarget
+            ? cleanDepartmentIds
+            : <int>[],
+      },
+    );
   }
 
-  static Future<void> delete(String id) async {
+  static Future<void> delete(int id) async {
     final deleted = await Supabase.instance.client
         .from('tbl_pengumuman')
         .delete()
-        .eq('id', id)
-        .select('id')
+        .eq('id_pengumuman', id)
+        .select('id_pengumuman')
         .maybeSingle();
     if (deleted == null) {
       throw StateError('Pengumuman tidak ditemukan atau akses ditolak.');
@@ -165,56 +152,96 @@ class AnnouncementData {
   }
 }
 
+const allEmployeesTarget = 'semua';
+const departmentTarget = 'departemen';
+
+class AnnouncementDepartment {
+  const AnnouncementDepartment({required this.id, required this.name});
+
+  final int id;
+  final String name;
+}
+
 class AnnouncementRecord {
   const AnnouncementRecord({
     required this.id,
     required this.title,
     required this.body,
-    required this.isPublished,
+    required this.target,
+    required this.departmentIds,
+    required this.departmentNames,
     required this.createdAt,
     required this.updatedAt,
-    required this.publishedAt,
   });
 
-  final String id;
+  final int id;
   final String title;
   final String body;
-  final bool isPublished;
-  final DateTime createdAt;
-  final DateTime updatedAt;
-  final DateTime? publishedAt;
+  final String target;
+  final List<int> departmentIds;
+  final List<String> departmentNames;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
 
-  factory AnnouncementRecord.fromMap(Map<String, dynamic> row) {
-    final id = row['id']?.toString();
-    final title = row['title']?.toString();
-    final body = row['body']?.toString();
-    final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '');
-    final updatedAt = DateTime.tryParse(row['updated_at']?.toString() ?? '');
+  bool get isForAllEmployees =>
+      const {'semua', 'all', 'everyone'}.contains(target.toLowerCase());
+
+  String get audienceLabel => isForAllEmployees
+      ? 'Semua karyawan'
+      : departmentNames.isEmpty
+      ? 'Departemen terpilih'
+      : departmentNames.join(', ');
+
+  factory AnnouncementRecord.fromMap(
+    Map<String, dynamic> row, {
+    Map<int, String> departmentNames = const {},
+    Set<int> linkedDepartmentIds = const {},
+  }) {
+    final id = _intValue(row['id_pengumuman']);
+    final title = row['judul']?.toString();
+    final body = row['isi']?.toString();
+    final target = row['target']?.toString();
+    final createdAt = _dateValue(row['created_at']);
+    final updatedAt = _dateValue(row['updated_at']);
+    final primaryDepartmentId = _intValue(row['id_departemen']);
     if (id == null ||
         title == null ||
         body == null ||
-        createdAt == null ||
-        updatedAt == null ||
-        row['is_published'] is! bool) {
+        target == null ||
+        target.isEmpty) {
       throw const FormatException('Data pengumuman dari server tidak valid.');
     }
 
-    final publishedAtValue = row['published_at']?.toString();
-    final publishedAt = publishedAtValue == null
-        ? null
-        : DateTime.tryParse(publishedAtValue);
-    if (publishedAtValue != null && publishedAt == null) {
-      throw const FormatException('Tanggal publikasi tidak valid.');
-    }
+    final ids = <int>{...linkedDepartmentIds, ?primaryDepartmentId}.toList()
+      ..sort();
 
     return AnnouncementRecord(
       id: id,
       title: title,
       body: body,
-      isPublished: row['is_published'] as bool,
+      target: target,
+      departmentIds: ids,
+      departmentNames: ids
+          .map((departmentId) => departmentNames[departmentId])
+          .whereType<String>()
+          .toList(growable: false),
       createdAt: createdAt,
       updatedAt: updatedAt,
-      publishedAt: publishedAt,
     );
   }
+}
+
+int? _intValue(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '');
+}
+
+DateTime? _dateValue(Object? value) {
+  if (value == null) return null;
+  final parsed = DateTime.tryParse(value.toString());
+  if (parsed == null) {
+    throw const FormatException('Tanggal pengumuman dari server tidak valid.');
+  }
+  return parsed;
 }
